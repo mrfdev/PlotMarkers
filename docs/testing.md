@@ -38,10 +38,16 @@ Gradle init scripts for stale overrides. The normal workflow needs no changes to
 global Java/Gradle settings. Preserve the project selection hook if regenerating
 the wrapper scripts.
 
-Release properties in `gradle.properties` reserve version 2.0.4 and build 032.
-Increment each once for this release; reuse 032 after failed or repeated checks.
-The exact API is `io.papermc.paper:paper-api:26.3.build.41-alpha`. The ALPHA channel
-is deliberate. Never fall back to Paper 26.2 when a 26.3 build or test fails.
+The current target is **Paper 26.3 build 175 STABLE**, with API
+`io.papermc.paper:paper-api:26.3.build.175-stable`. Version 2.0.4 build 033 is
+reserved for this migration; reuse 033 for verification retries. Do not change
+Minecraft versions or fall back to an experimental channel when a check fails.
+
+`gradle.properties` pins the release, API build, stable channel and official
+server SHA-256. `scripts/start-test-server.sh` reads those values directly, verifies
+the server checksum, and refuses server directories outside this repository's
+ignored `servers/` directory. Its installed test runtime selection follows the
+same Oracle 27 validation; it does not change the Java 25 build target.
 
 ## Full rebuild
 
@@ -50,7 +56,7 @@ is deliberate. Never fall back to Paper 26.2 when a 26.3 build or test fails.
 ```
 
 This runs `./gradlew --no-daemon clean build docsCheck`. Checks cover release
-metadata and current documentation, the launcher metadata, both JAR
+metadata and current documentation, the launcher property references, both JAR
 descriptors, the mappings namespace, and all packaged classes. Plugin classes must
 target Java 25; bundled library classes may target older Java but cannot require
 newer or preview bytecode. Main and test class files must use major 69 without
@@ -73,9 +79,77 @@ The full rebuild also runs this task. Inspect `build/test-results/test/` and
 child JVM identities. Report successful execution and any failures from the
 current run rather than treating toolchain configuration alone as verification.
 
-The shaded JAR is the deployment artifact. The thin JAR is also built and checked,
-but requires externally supplied BMUtils and bStats and is never installed alongside
-the shaded JAR.
+Install only `build/libs/1MB-PlotMarkers-v2.0.4-033-j25-26.3.jar`. The thin JAR
+requires externally supplied BMUtils and bStats; artifact checks cover it, but
+the maintained runtime smoke test uses the shaded JAR.
+
+## Isolated populated fixture
+
+Use `servers/Paper-26.3-stable/`. Preserve `servers/Paper-26.2/`,
+`servers/Paper-26.3/`, and `servers/jdk-refresh-031/` as historical rollback
+fixtures. Never test against production or the shared test server. All worlds,
+databases, downloads, JARs and raw evidence remain ignored by Git.
+
+The stable fixture is a separate filesystem copy of the project's existing
+populated fixture. It includes `spawn/`, local PlotSquared SQLite databases,
+PlotMarkers config and icon, BlueMap assets and maps, and Multiverse world
+configuration. It runs only BlueMap, PlotSquared, WorldEdit, Multiverse-Core, and
+PlotMarkers. CMI, LuckPerms, DiscordSRV and other optional plugins are absent.
+Do not copy production credentials. Disable bStats/BlueMap metrics and PlotSquared
+Mojang/background UUID lookups; use the fixture's existing local records.
+
+Bind Minecraft and BlueMap to `127.0.0.1`. Ports are 28773 (TCP game), 28774
+(UDP query, disabled), 28775 (TCP RCON, disabled), and 28776 (TCP BlueMap).
+The smoke test checks that all four ports are free before every launch. Keep
+Paper exploit protections at safe defaults, including duplication, unsafe portal,
+tripwire bypass, and oversized-component sanitizer settings.
+
+PaperScript in this disposable instance uses `STABLE` for `default_channel` and
+`check_latest_channel_only`, with session `plotmarkers-paper-26-3-033`. Download
+and verify only the reviewed build:
+
+```bash
+cd servers/Paper-26.3-stable
+./paperscript.sh --yes --no-metadata-cache download --version 26.3 --build 175 --channel STABLE
+./paperscript.sh verify
+```
+
+Install the shaded JAR as the sole PlotMarkers JAR in the fixture's `plugins/`
+folder, then from the repository root run:
+
+```bash
+python3 scripts/smoke-test.py --failure-paths
+```
+
+The harness resolves Oracle 27 through the shared helper before changing fixture
+data. `--java-home /absolute/path/to/installed/oracle-jdk-home` may select another
+installed Oracle 27; other major versions and vendors are rejected. The JSON
+summary records the selected runtime home and its actual version/vendor.
+
+The Python 3 standard-library harness performs two complete startup/shutdown
+cycles per invocation. It checks generated diagnostics, invalid arguments,
+integration availability, the plot world generator, 361 POIs and 114 shapes over
+BlueMap HTTP, custom icon bytes, two reloads per cycle, and identical marker
+content after restart. Marker checks query the running HTTP server after fresh
+creation logs; they do not require BlueMap's optional marker-file exports.
+It requires all four dimensions to save, process exit 0,
+and no linkage, task, enable, or disable errors. It also checks that PlotMarkers
+configuration/icons and the logical contents of the local PlotSquared database
+are unchanged. `--failure-paths` temporarily removes an icon and adds an unmatched
+map entry, verifies warnings and continued marker generation, and restores both.
+Run it only against a disposable fixture.
+
+Evidence is written to `servers/verification-033/<run-id>/`: console and Paper
+logs, HTTP marker snapshots, and a JSON summary. The
+[build 033 release record](releases/2.0.4-build-033-paper-26.3-stable.md) records
+actual results, dependency versions, warnings and limitations. Historical
+[build 032](releases/2.0.4-paper-26.3.md) and
+[build 031](releases/2.0.3-build-031-tests.md) records remain unchanged.
+
+For an interactive console instead, run `./scripts/start-test-server.sh` after
+checking the ports. Useful commands are `version`, `plugins`, `plotmarkers info`,
+`plotmarkers version`, `plotmarkers status`, `plotmarkers debug`,
+`mv info minecraft:builders`, `bluemap reload`, and `stop`.
 
 ## Local toolchain verification, 2026-10-25
 
@@ -119,75 +193,47 @@ Raw local evidence is retained in ignored `.gradle/toolchain-verification/`:
 `clean-build.log`, `shell-java-27.log`, `javap.txt`, `guard-tests.txt`, and
 `project-env-precedence.txt`.
 
-## Local Paper smoke tests
+`python3 scripts/smoke-test.py --failure-paths` passed both complete startup and
+shutdown cycles on Oracle 27. The tests verified 361 POIs, 114 shapes, custom icon
+bytes, repeated reloads, missing-icon/unmatched-map recovery, identical markers
+after restart, four saved dimensions, and unchanged plugin configuration, icons,
+and logical PlotSquared database contents. Both server processes exited 0.
+The installed shaded JAR matched the clean build byte for byte, SHA-256
+`a50d84c8a1df9e465c9918f12be8813d262a3c08b4fc8734111b4e31ce2bfc75`.
+The initial harness run revealed its dependency on optional marker-file exports;
+that wait was replaced with checks against BlueMap's populated live HTTP response.
+The initial run was interrupted with a clean server shutdown before rerunning.
+Successful evidence is in
+`servers/verification-033/1792922345058908000/summary.json`, with console logs,
+Paper logs, and marker snapshots alongside it. The harness transcript is in
+`.gradle/toolchain-verification/paper-smoke.log`.
 
-Keep `servers/Paper-26.2/` and `servers/jdk-refresh-031/` intact as rollback material.
-The independent clone is `servers/Paper-26.3/`. All server data, downloads, artifacts,
-and raw evidence stay under ignored `servers/`.
+Remaining limits: the JUnit tests cover toolchain behavior, while the populated
+fixture supplies automated plugin integration coverage. Interactive Java/Bedrock
+player scenarios below and standalone thin-JAR runtime deployment were not tested
+in this toolchain change. Existing third-party runtime warnings are retained in
+the smoke-test summary; they did not cause a test failure. All work remains local;
+no release or repository changes were published.
 
-The new instance uses session `plotmarkers-paper-26-3-032` and loopback ports 28763
-(TCP game), 28764 (UDP query, disabled), 28765 (TCP RCON, disabled), and 28766
-(TCP BlueMap). Check availability before each run. DiscordSRV is inactive. Keep
-Paper's duplication, unsafe portal, tripwire, and oversized-component protections
-at their safe defaults.
+## Manual player verification
 
-The copied `1MB-minecraft.sh` selects Paper 26.3 and Java 27. PaperScript uses ALPHA
-for both `default_channel` and `check_latest_channel_only`; copied 26.2 state,
-cache, download, and launcher records were archived outside the active instance.
-Stage only the reviewed exact build:
+On a disposable copy, connect a Java player and, when Floodgate is available, a
+Bedrock player. Use known local UUID records, including a renamed account.
 
-```bash
-cd servers/Paper-26.3
-./paperscript.sh --yes --no-metadata-cache download --version 26.3 --build 41 --channel ALPHA
-./paperscript.sh verify
-```
+1. As a non-op, run all PlotMarkers diagnostics and tab completion. These commands
+   intentionally require no permission. Check PlotSquared denies unauthorized
+   claims/deletes and that denied operations leave marker data unchanged.
+2. With appropriate PlotSquared permissions, claim, transfer, merge, unlink and
+   delete disposable plots. Verify POI owners and shape boundaries after each
+   action, including fast repeated operations and cancelled actions.
+3. Quit, kick, reconnect and switch worlds. Verify last-seen updates, UUID/name
+   presentation, and absence of scheduled-task errors. Restart and confirm the
+   resulting plots and markers persist.
+4. Open BlueMap in a browser and inspect icon anchors, dates, owner text, custom
+   colors, heights, and merged outlines. Reload BlueMap during marker generation
+   and stop the server during queued updates; check clean shutdown and restart.
 
-Install the shaded build as the only PlotMarkers JAR, then start from the repo root:
-
-```bash
-./scripts/start-test-server.sh
-```
-
-This selects the validated installed Oracle JDK 27 and checks the pinned server JAR's SHA-256 before startup.
-It does not invoke the shared server. After Paper readiness and marker creation,
-run these console commands:
-
-```text
-version
-plugins
-version BlueMap
-version PlotSquared
-version WorldEdit
-version PlotMarkers
-plotmarkers
-plotmarkers info
-plotmarkers version
-plotmarkers status
-plotmarkers debug
-plotmarkers invalid
-plotmarkers info extra
-mv info minecraft:builders
-bluemap
-bluemap reload
-stop
-```
-
-Wait for both marker-creation messages and reload completion before `stop`.
-Verify diagnostics against release properties, enabled integrations, usage
-responses, the `builders` world generator, and the HTTP marker data at
-`http://127.0.0.1:28766/maps/builders/live/markers.json`. This populated fixture
-must produce 361 POIs and 114 shapes, unchanged by reload. Require clean plugin
-disable, saved worlds, exit 0, and no linkage/class-version or scheduled-task errors.
-
-For the thin JAR, use the retained test-only `PlotMarkersTestLibraries` fixture
-from `servers/jdk-refresh-031/thin-libraries/`. It supplies BMUtils 5.0.1 and
-bStats Bukkit/Base 3.1.0. Only that test process uses
-`JAVA_TOOL_OPTIONS=-Dbstats.relocatecheck=false`, because the fixture intentionally
-provides unrelocated dependencies. Restore the shaded JAR and remove the fixture
-afterward. Normal shaded operation keeps bStats relocation checking enabled.
-
-The ignored `servers/upgrade-032/smoke.py` automates the diagnostics, HTTP checks,
-reload and shutdown for `shaded` or `thin`, after installing the selected JAR.
-See [the release record](releases/2.0.4-paper-26.3.md) for exact results and remaining
-manual gameplay checks. The [build 031 record](releases/2.0.3-build-031-tests.md)
-contains the historical Paper 26.2 procedure and evidence.
+PlotMarkers has no inventories, custom items/PDC, economy transactions, command
+rewards, or LuckPerms integration. Those feature-specific checks do not apply.
+UUID access remains based on `Player#getUniqueId()` and PlotSquared plot owners;
+no username-to-UUID network lookup or LuckPerms command is added.

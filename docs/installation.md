@@ -2,13 +2,13 @@
 
 ## Requirements
 
-- Installed Oracle JDK 25 for source builds and Oracle JDK 27 for automated tests and the maintained test server
-- Paper 26.3 build 41 ALPHA
+- Java 25 or newer for the server; installed Oracle JDK 25 for source builds and Oracle JDK 27 for automated tests and the maintained test server
+- Paper 26.3 build 175 STABLE
 - BlueMap
 - PlotSquared
 - Optional: Multiverse-Core for world management in multi-world server setups
 
-The plugin compiles against `io.papermc.paper:paper-api:26.3.build.41-alpha` and targets Java 25 bytecode.
+The plugin compiles against `io.papermc.paper:paper-api:26.3.build.175-stable` and targets Java 25 bytecode.
 It compiles against `com.intellectualsites.plotsquared:plotsquared-core:7.6.0`.
 
 ## Build From Source
@@ -32,19 +32,19 @@ The selections must still be Oracle 25 and 27 respectively.
 Install the shaded jar:
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.4-032-j25-26.3.jar
+build/libs/1MB-PlotMarkers-v2.0.4-033-j25-26.3.jar
 ```
 
 Do not install the `thin` jar unless you are intentionally managing the shaded dependencies yourself.
 
 See [build and runtime verification](testing.md) for toolchain diagnostics and
-local Paper 26.3 build 41 ALPHA integration tests on Oracle JDK 27.
+local Paper 26.3 build 175 STABLE integration tests on Oracle JDK 27.
 
 ## Server Install
 
 1. Stop the server.
 2. Install or update BlueMap and PlotSquared.
-3. Copy `1MB-PlotMarkers-v2.0.4-032-j25-26.3.jar` into `plugins/`.
+3. Copy `1MB-PlotMarkers-v2.0.4-033-j25-26.3.jar` into `plugins/`.
 4. Remove older PlotMarkers jars from the top-level `plugins/` folder.
 5. Start the server.
 6. Confirm the log contains marker creation lines such as:

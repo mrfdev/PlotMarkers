@@ -8,5 +8,7 @@ player_guide: player-guide.md
 technical_readme: ../README.md
 java_target: 25
 paper_target: 26.3
+paper_channel: STABLE
+paper_build: 175
 official_project: true
 repository: mrfdev/PlotMarkers

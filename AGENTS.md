@@ -1,18 +1,18 @@
 ## Maintained release and test server
 
-- Current release: 2.0.4 build 032, Paper 26.3 build 41 ALPHA, API coordinate
-  `io.papermc.paper:paper-api:26.3.build.41-alpha`. The experimental channel is deliberate.
+- Current release: 2.0.4 build 033, Paper 26.3 build 175 STABLE, API coordinate
+  `io.papermc.paper:paper-api:26.3.build.175-stable`. Use the STABLE channel for future builds and testing.
 - Build with `./scripts/rebuild.sh`: installed Oracle JDK 25 runs Gradle and compiles
   plugin and test sources; installed Oracle JDK 27 runs automated tests and their
-  child JVMs. Both source sets target Java 25 bytecode. Reuse build 032 for verification retries.
-- Run the ignored `servers/Paper-26.3/` instance on JDK 27 using
-  `./scripts/start-test-server.sh`. PaperScript uses ALPHA and session
-  `plotmarkers-paper-26-3-032`; local ports are 28763 (TCP game), 28764 (UDP query,
-  disabled), 28765 (TCP RCON, disabled), and 28766 (TCP BlueMap). Check availability
+  child JVMs. Both source sets target Java 25 bytecode. Reuse build 033 for verification retries.
+- Run the ignored `servers/Paper-26.3-stable/` instance on JDK 27 using
+  `./scripts/start-test-server.sh`. PaperScript uses STABLE and session
+  `plotmarkers-paper-26-3-033`; local ports are 28773 (TCP game), 28774 (UDP query,
+  disabled), 28775 (TCP RCON, disabled), and 28776 (TCP BlueMap). Check availability
   before startup. Keep DiscordSRV inactive.
-- Preserve `servers/Paper-26.2/` and `servers/jdk-refresh-031/` as rollback material.
+- Preserve `servers/Paper-26.2/`, `servers/Paper-26.3/`, and `servers/jdk-refresh-031/` as rollback material.
   Do not start the shared test server when deploying artifacts there.
-- Follow [testing](docs/testing.md) and [the upgrade record](docs/releases/2.0.4-paper-26.3.md).
+- Follow [testing](docs/testing.md) and [the upgrade record](docs/releases/2.0.4-build-033-paper-26.3-stable.md).
   Start Paper compatibility reviews at <https://docs.papermc.io/llms.txt>, then
   consult official docs and exact-version Javadocs. Keep exploit protections at
   their safe defaults and keep all server data and JARs out of Git.
@@ -39,8 +39,10 @@
 - Run `./gradlew --no-daemon verifyJavaToolchains` to report actual Gradle,
   compiler, and test JVM paths, versions, and vendors. The full rebuild runs four
   toolchain regression tests and verifies Java 25 bytecode for main and test classes.
-  The maintained Paper test launcher uses the same Oracle 27 selection. Follow
-  [testing](docs/testing.md) and record actual verification results and limitations.
+  Run `python3 scripts/smoke-test.py --failure-paths` separately against the prepared
+  disposable fixture to cover Paper integration. Its `--java-home` override must
+  also select an installed Oracle JDK 27. Follow [testing](docs/testing.md) and
+  record actual verification results and remaining manual limitations.
 
 ## Agent skills
 

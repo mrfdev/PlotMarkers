@@ -22,6 +22,7 @@ def javaTargetVersion = requiredProperty("javaTarget").toInteger()
 def paperTargetVersion = requiredProperty("paperTarget")
 def paperApiBuild = requiredProperty("paperApiBuild")
 def paperChannel = requiredProperty("paperChannel").toLowerCase(java.util.Locale.ROOT)
+def paperServerSha256 = requiredProperty("paperServerSha256")
 
 if (!(pluginVersion ==~ /\d+\.\d+\.\d+/)) {
     throw new GradleException("pluginVersion must use semantic x.y.z form: ${pluginVersion}")
@@ -32,8 +33,11 @@ if (!(releaseBuild ==~ /\d{3,}/)) {
 if (javaTargetVersion != 25) {
     throw new GradleException("PlotMarkers releases must target Java 25, got ${javaTargetVersion}")
 }
-if (paperTargetVersion != "26.3" || paperChannel != "alpha") {
-    throw new GradleException("PlotMarkers releases must target Paper 26.3 ALPHA")
+if (paperTargetVersion != "26.3" || paperChannel != "stable") {
+    throw new GradleException("PlotMarkers releases must target Paper 26.3 STABLE")
+}
+if (!(paperApiBuild ==~ /[1-9]\d*/) || !(paperServerSha256 ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException("Pin a numeric Paper build and its official server SHA-256")
 }
 
 version = pluginVersion
@@ -165,6 +169,7 @@ tasks.register("verifyReleaseMetadata") {
         "AGENTS.md",
         "scripts/start-test-server.sh",
         "docs/installation.md",
+        "docs/testing.md",
         "docs/plugin-docs.yml",
         "src/main/resources/plugin.yml",
         "src/main/resources/plotmarkers-release.properties"
@@ -202,15 +207,25 @@ tasks.register("verifyReleaseMetadata") {
 
         requireContains(file("README.md"), artifactFileName)
         requireContains(file("README.md"), "io.papermc.paper:paper-api:${paperApiVersion}")
+        requireContains(file("README.md"), "Release: `${pluginVersion}` build `${releaseBuild}`")
         requireContains(file("docs/installation.md"), artifactFileName)
         requireContains(file("docs/installation.md"), "Paper ${paperTargetVersion} build ${paperApiBuild} ${paperChannel.toUpperCase(java.util.Locale.ROOT)}")
         requireContains(file("AGENTS.md"), "Paper ${paperTargetVersion} build ${paperApiBuild} ${paperChannel.toUpperCase(java.util.Locale.ROOT)}")
-        requireContains(file("scripts/start-test-server.sh"), "Paper-${paperTargetVersion}-${paperApiBuild}.jar")
+        requireContains(file("AGENTS.md"), "Current release: ${pluginVersion} build ${releaseBuild}")
+        ["paperTarget", "paperApiBuild", "paperChannel", "paperServerSha256", "releaseBuild"].each { property ->
+            requireContains(file("scripts/start-test-server.sh"), "release_property ${property}")
+        }
+        requireContains(file("docs/testing.md"), "Paper ${paperTargetVersion} build ${paperApiBuild} STABLE")
+        requireContains(file("docs/testing.md"), "io.papermc.paper:paper-api:${paperApiVersion}")
+        requireContains(file("docs/testing.md"), artifactFileName)
         requireContains(file("docs/plugin-docs.yml"), "java_target: ${javaTargetVersion}")
         requireContains(file("docs/plugin-docs.yml"), "paper_target: ${paperTargetVersion}")
+        requireContains(file("docs/plugin-docs.yml"), "paper_channel: STABLE")
+        requireContains(file("docs/plugin-docs.yml"), "paper_build: ${paperApiBuild}")
 
         def trackedReleaseText = files(
             file("README.md"),
+            file("AGENTS.md"),
             fileTree("docs") {
                 include("**/*.md")
                 include("**/*.yml")
@@ -221,11 +236,17 @@ tasks.register("verifyReleaseMetadata") {
                 include("**/*.properties")
             }
         )
-        ["2.01-SNAPSHOT", "2.0.2", "26.2.build.60-beta"].each { staleValue ->
+        ["2.01-SNAPSHOT", "2.0.2", "26.2.build.60-beta", "26.3.build.41-alpha", "-032-j25-26.3"].each { staleValue ->
             trackedReleaseText.each { candidate ->
                 if (candidate.text.contains(staleValue)) {
                     throw new GradleException("${candidate} still contains stale release value ${staleValue}")
                 }
+            }
+        }
+        trackedReleaseText.each { candidate ->
+            if (candidate.text =~ /26\.3\.build\.\d+-(alpha|beta)/
+                    || candidate.text =~ /Paper 26\.3 build \d+ (ALPHA|BETA)/) {
+                throw new GradleException("${candidate} advertises an experimental Paper target outside a historical release record")
             }
         }
     }
