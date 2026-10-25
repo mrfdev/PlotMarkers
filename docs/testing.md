@@ -87,8 +87,15 @@ the maintained runtime smoke test uses the shaded JAR.
 
 Use `servers/Paper-26.3-stable/`. Preserve `servers/Paper-26.2/`,
 `servers/Paper-26.3/`, and `servers/jdk-refresh-031/` as historical rollback
-fixtures. Never test against production or the shared test server. All worlds,
+fixtures. Never test against production. All worlds,
 databases, downloads, JARs and raw evidence remain ignored by Git.
+
+The former shared test server at
+`/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
+(confirmed 2026-10-25). This repository-local fixture remains the maintained
+test environment. No replacement shared deployment target is designated; see
+[deployment guidance](installation.md#deployment-target). Historical release
+records retain their original deployment paths and receipts.
 
 The stable fixture is a separate filesystem copy of the project's existing
 populated fixture. It includes `spawn/`, local PlotSquared SQLite databases,

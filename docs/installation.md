@@ -40,6 +40,19 @@ Do not install the `thin` jar unless you are intentionally managing the shaded d
 See [build and runtime verification](testing.md) for toolchain diagnostics and
 local Paper 26.3 build 175 STABLE integration tests on Oracle JDK 27.
 
+## Deployment target
+
+The former shared test server at
+`/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
+(confirmed 2026-10-25). No replacement shared-server destination is designated.
+Future shared-server deployments need a current destination supplied by the user;
+do not recreate the old directory. Paths and receipts in `docs/releases/` describe
+historical deployments and remain unchanged.
+
+The repository-local `servers/Paper-26.3-stable/` fixture remains available for
+[isolated verification](testing.md#isolated-populated-fixture). The installation
+steps below apply once a destination server has been identified.
+
 ## Server Install
 
 1. Stop the server.

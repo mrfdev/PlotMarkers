@@ -11,7 +11,12 @@
   disabled), 28775 (TCP RCON, disabled), and 28776 (TCP BlueMap). Check availability
   before startup. Keep DiscordSRV inactive.
 - Preserve `servers/Paper-26.2/`, `servers/Paper-26.3/`, and `servers/jdk-refresh-031/` as rollback material.
-  Do not start the shared test server when deploying artifacts there.
+- The former shared test server at
+  `/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
+  (confirmed 2026-10-25). No replacement shared deployment target is designated.
+  Do not recreate that path or use historical deployment receipts as a current
+  destination. Future shared-server deployments need a user-specified destination;
+  the repository-local fixture above remains the maintained test environment.
 - Follow [testing](docs/testing.md) and [the upgrade record](docs/releases/2.0.4-build-033-paper-26.3-stable.md).
   Start Paper compatibility reviews at <https://docs.papermc.io/llms.txt>, then
   consult official docs and exact-version Javadocs. Keep exploit protections at

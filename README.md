@@ -80,6 +80,9 @@ Gradle also creates a thin jar with the `thin` classifier; install the unclassif
 
 ## Installation
 
+The former shared test server no longer exists. See the current
+[deployment guidance](docs/installation.md#deployment-target) before choosing a destination.
+
 1. Stop the server.
 2. Install BlueMap and PlotSquared.
 3. Put `1MB-PlotMarkers-v2.0.4-033-j25-26.3.jar` in the server `plugins/` folder.
