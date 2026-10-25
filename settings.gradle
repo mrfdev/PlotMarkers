@@ -5,6 +5,30 @@ pluginManagement {
     }
 }
 
+// Fail before resolving any project toolchain if an IDE or direct Gradle launch
+// bypasses the wrapper, or stale settings change the validated selection.
+def buildJavaHome = System.getenv("PLOTMARKERS_BUILD_JAVA_HOME")
+def testJavaHome = System.getenv("PLOTMARKERS_TEST_JAVA_HOME")
+if (!buildJavaHome || !testJavaHome
+        || System.getProperty("java.specification.version") != "25"
+        || System.getProperty("java.vendor") != "Oracle Corporation"
+        || new File(System.getProperty("java.home")).canonicalFile != new File(buildJavaHome).canonicalFile) {
+    throw new GradleException("Run ./gradlew or ./scripts/rebuild.sh: Gradle must use the validated installed Oracle JDK 25; tests require Oracle JDK 27.")
+}
+def expectedToolchainProperties = [
+    "org.gradle.java.installations.auto-detect": "false",
+    "org.gradle.java.installations.auto-download": "false",
+    "org.gradle.java.installations.paths": "${buildJavaHome},${testJavaHome}".toString(),
+    "org.gradle.java.installations.fromEnv": "PLOTMARKERS_BUILD_JAVA_HOME,PLOTMARKERS_TEST_JAVA_HOME"
+]
+expectedToolchainProperties.each { key, expected ->
+    def configuredProperty = providers.gradleProperty(key).orNull
+    if (providers.systemProperty(key).orNull != expected
+            || (configuredProperty != null && configuredProperty != expected)) {
+        throw new GradleException("${key} must be set by ./gradlew to the validated installed JDK selection; remove stale overrides.")
+    }
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {

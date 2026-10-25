@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Java 27 for the maintained test server; build with JDK 25.0.4.1
+- Installed Oracle JDK 25 for source builds and Oracle JDK 27 for automated tests and the maintained test server
 - Paper 26.3 build 41 ALPHA
 - BlueMap
 - PlotSquared
@@ -14,10 +14,20 @@ It compiles against `com.intellectualsites.plotsquared:plotsquared-core:7.6.0`.
 ## Build From Source
 
 ```bash
-export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.0.4.1.jdk/Contents/Home
-export PATH="$JAVA_HOME/bin:$PATH"
-./gradlew --no-daemon clean build docsCheck
+./scripts/rebuild.sh
 ```
+
+The helper runs `./gradlew --no-daemon clean build docsCheck`. Both commands
+discover installed Oracle JDK 25 and 27 using macOS `java_home` and validate their
+actual versions, vendor, and compilers. Gradle 9.8.2 and compilation use Oracle 25;
+automated tests and their child JVMs use Oracle 27. All plugin and test sources
+compile with `--release 25`. JDK downloads and automatic Gradle JDK discovery are
+disabled, so missing or mismatched installations stop the build.
+
+Patch upgrades need no path edits. To select specific installed homes, use
+`PLOTMARKERS_BUILD_JAVA_HOME` and `PLOTMARKERS_TEST_JAVA_HOME` (with
+`ONE_MB_BUILD_JAVA_HOME` and `ONE_MB_TEST_JAVA_HOME` as fallback aliases).
+The selections must still be Oracle 25 and 27 respectively.
 
 Install the shaded jar:
 
@@ -27,7 +37,8 @@ build/libs/1MB-PlotMarkers-v2.0.4-032-j25-26.3.jar
 
 Do not install the `thin` jar unless you are intentionally managing the shaded dependencies yourself.
 
-The equivalent macOS helper is `./scripts/rebuild.sh`. Java compilation stays at `--release 25`. See [build and runtime verification](testing.md) for local Paper 26.3 build 41 ALPHA tests on JDK 27. The supported build target remains Java 25.
+See [build and runtime verification](testing.md) for toolchain diagnostics and
+local Paper 26.3 build 41 ALPHA integration tests on Oracle JDK 27.
 
 ## Server Install
 

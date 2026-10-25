@@ -2,8 +2,9 @@
 
 - Current release: 2.0.4 build 032, Paper 26.3 build 41 ALPHA, API coordinate
   `io.papermc.paper:paper-api:26.3.build.41-alpha`. The experimental channel is deliberate.
-- Build with `./scripts/rebuild.sh`: JDK 25.0.4.1 through `JAVA_HOME` and `PATH`,
-  Java toolchain and bytecode target 25. Reuse build 032 for verification retries.
+- Build with `./scripts/rebuild.sh`: installed Oracle JDK 25 runs Gradle and compiles
+  plugin and test sources; installed Oracle JDK 27 runs automated tests and their
+  child JVMs. Both source sets target Java 25 bytecode. Reuse build 032 for verification retries.
 - Run the ignored `servers/Paper-26.3/` instance on JDK 27 using
   `./scripts/start-test-server.sh`. PaperScript uses ALPHA and session
   `plotmarkers-paper-26-3-032`; local ports are 28763 (TCP game), 28764 (UDP query,
@@ -15,6 +16,31 @@
   Start Paper compatibility reviews at <https://docs.papermc.io/llms.txt>, then
   consult official docs and exact-version Javadocs. Keep exploit protections at
   their safe defaults and keep all server data and JARs out of Git.
+
+## Installed Java toolchains
+
+- `./scripts/rebuild.sh` runs `./gradlew --no-daemon clean build docsCheck`.
+  Both entry points use `scripts/java-env.sh` to discover installed JDKs with
+  `/usr/libexec/java_home -F -v 25` and `-v 27` on every invocation. Validate the
+  actual Java major, `Oracle Corporation` vendor, and `javac` major before building.
+  Never pin a patch-version installation folder or silently use another JDK.
+- Explicit installed-home overrides are `PLOTMARKERS_BUILD_JAVA_HOME` and
+  `PLOTMARKERS_TEST_JAVA_HOME`; `ONE_MB_BUILD_JAVA_HOME` and `ONE_MB_TEST_JAVA_HOME`
+  are fallback aliases. Overrides must still pass Oracle 25/27 validation.
+- Keep Gradle 9.8.2 or a reviewed compatible version for Java 27 toolchain support.
+  The wrapper sets Gradle's Java home explicitly. Every `JavaCompile` task uses
+  Oracle 25 with `--release 25`; every `Test` task uses Oracle 27, including its
+  worker forks, with Oracle 27 in `JAVA_HOME` and first on `PATH` for child processes.
+- Disable JDK automatic discovery and downloads in Gradle; expose only the two
+  validated installations. Preserve the wrapper's selection hook when regenerating
+  it. Reject protected command-line/JVM-option overrides and stale daemon JVM
+  criteria; settings validation must fail if an IDE or other launcher bypasses the
+  required selection. No global Java or Gradle configuration changes are needed.
+- Run `./gradlew --no-daemon verifyJavaToolchains` to report actual Gradle,
+  compiler, and test JVM paths, versions, and vendors. The full rebuild runs four
+  toolchain regression tests and verifies Java 25 bytecode for main and test classes.
+  The maintained Paper test launcher uses the same Oracle 27 selection. Follow
+  [testing](docs/testing.md) and record actual verification results and limitations.
 
 ## Agent skills
 

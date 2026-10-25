@@ -88,6 +88,17 @@ APP_BASE_NAME=${0##*/}
 # Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
 APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s\n' "$PWD" ) || exit
 
+# PlotMarkers: select and validate installed Oracle JDKs before launching Gradle.
+# Preserve this hook when regenerating the wrapper.
+. "$APP_HOME/scripts/java-env.sh"
+plotmarkers_build_environment "$APP_HOME" "$@" || exit 1
+set -- "$@" \
+    "-Dorg.gradle.java.home=$PLOTMARKERS_BUILD_JAVA_HOME" \
+    "-Dorg.gradle.java.installations.paths=$PLOTMARKERS_BUILD_JAVA_HOME,$PLOTMARKERS_TEST_JAVA_HOME" \
+    '-Dorg.gradle.java.installations.fromEnv=PLOTMARKERS_BUILD_JAVA_HOME,PLOTMARKERS_TEST_JAVA_HOME' \
+    '-Dorg.gradle.java.installations.auto-detect=false' \
+    '-Dorg.gradle.java.installations.auto-download=false'
+
 # Use the maximum available, or set MAX_FD != -1 to use that value.
 MAX_FD=maximum
 

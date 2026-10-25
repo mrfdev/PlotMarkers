@@ -46,6 +46,38 @@ def thinArtifactFileName = "${artifactBaseName}-thin.jar"
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(javaTargetVersion)
+        vendor = JvmVendorSpec.ORACLE
+    }
+}
+
+def buildJavaHome = file(System.getenv("PLOTMARKERS_BUILD_JAVA_HOME")).canonicalFile
+def testJavaHome = file(System.getenv("PLOTMARKERS_TEST_JAVA_HOME")).canonicalFile
+def pluginCompiler = javaToolchains.compilerFor {
+    languageVersion = JavaLanguageVersion.of(25)
+    vendor = JvmVendorSpec.ORACLE
+}
+def testLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(27)
+    vendor = JvmVendorSpec.ORACLE
+}
+
+def verifyJavaToolchains = tasks.register("verifyJavaToolchains") {
+    group = "verification"
+    description = "Reports and verifies the actual Gradle, compiler and test JVM installations."
+    doLast {
+        logger.lifecycle("Gradle JVM: {} | {} | {}", System.getProperty("java.home"),
+                System.getProperty("java.runtime.version"), System.getProperty("java.vendor"))
+        [["Compiler", pluginCompiler.get(), buildJavaHome, 25],
+         ["Test launcher", testLauncher.get(), testJavaHome, 27]].each { name, tool, home, major ->
+            def metadata = tool.metadata
+            if (metadata.installationPath.asFile.canonicalFile != home
+                    || metadata.languageVersion.asInt() != major
+                    || !JvmVendorSpec.ORACLE.matches(metadata.vendor)) {
+                throw new GradleException("${name} does not match the validated Oracle JDK ${major} at ${home}: ${metadata}")
+            }
+            logger.lifecycle("{}: {} | {} | {}", name, tool.executablePath,
+                    metadata.javaRuntimeVersion, metadata.vendor)
+        }
     }
 }
 
@@ -57,12 +89,33 @@ dependencies {
 
     implementation "com.technicjelle:BMUtils:5.0.1"
     implementation "org.bstats:bstats-bukkit:3.1.0"
+
+    testImplementation "junit:junit:4.13.2"
 }
 
 tasks.withType(JavaCompile).configureEach {
+    dependsOn(verifyJavaToolchains)
+    javaCompiler.set(pluginCompiler)
+    javaCompiler.disallowChanges()
     options.encoding = "UTF-8"
     options.release.set(javaTargetVersion)
+    options.release.disallowChanges()
     options.compilerArgs.addAll(["-Xlint:deprecation", "-Werror"])
+}
+
+// Applies to the unit-test worker and any future integration Test tasks/forks.
+tasks.withType(Test).configureEach {
+    dependsOn(verifyJavaToolchains)
+    javaLauncher.set(testLauncher)
+    javaLauncher.disallowChanges()
+    useJUnit()
+    environment("JAVA_HOME", testJavaHome.path)
+    environment("PATH", "${testJavaHome}/bin${File.pathSeparator}${System.getenv('PATH')}")
+    systemProperty("plotmarkers.expectedTestJavaHome", testJavaHome.path)
+    testLogging {
+        events "passed", "skipped", "failed"
+        showStandardStreams = true
+    }
 }
 
 tasks.named("processResources") {
@@ -180,25 +233,29 @@ tasks.register("verifyReleaseMetadata") {
 
 tasks.register("verifyBytecodeTarget") {
     group = "verification"
-    description = "Verifies that PlotMarkers class files target Java 25."
-    dependsOn(tasks.named("classes"))
+    description = "Verifies that all plugin and test class files target Java 25."
+    dependsOn(tasks.named("classes"), tasks.named("testClasses"))
 
     doLast {
-        File classFile = layout.buildDirectory.file("classes/java/main/com/bobcat00/plotmarkers/PlotMarkers.class").get().asFile
-        DataInputStream input = new DataInputStream(new FileInputStream(classFile))
-        try {
-            if (Integer.toUnsignedLong(input.readInt()) != 0xCAFEBABEL) {
-                throw new GradleException("Invalid class file: ${classFile}")
-            }
-            input.readUnsignedShort()
-            int majorVersion = input.readUnsignedShort()
-            int expectedMajorVersion = javaTargetVersion + 44
-            if (majorVersion != expectedMajorVersion) {
-                throw new GradleException("Expected Java ${javaTargetVersion} class major ${expectedMajorVersion}, got ${majorVersion}")
-            }
-        } finally {
-            input.close()
+        def classFiles = sourceSets.collectMany { sourceSet ->
+            sourceSet.output.classesDirs.asFileTree.matching { include("**/*.class") }.files
         }
+        if (classFiles.empty) {
+            throw new GradleException("No compiled classes to verify")
+        }
+        classFiles.each { classFile ->
+            new DataInputStream(new FileInputStream(classFile)).withCloseable { input ->
+                if (Integer.toUnsignedLong(input.readInt()) != 0xCAFEBABEL) {
+                    throw new GradleException("Invalid class file: ${classFile}")
+                }
+                int minor = input.readUnsignedShort()
+                int major = input.readUnsignedShort()
+                if (major != javaTargetVersion + 44 || minor != 0) {
+                    throw new GradleException("${classFile}: expected Java 25 class 69.0, got ${major}.${minor}")
+                }
+            }
+        }
+        logger.lifecycle("Verified {} plugin/test class files: Java 25 (69.0)", classFiles.size())
     }
 }
 
