@@ -54,7 +54,6 @@ import com.plotsquared.core.plot.Plot;
 import com.plotsquared.core.plot.PlotId;
 import com.technicjelle.BMUtils.Cheese;
 
-import de.bluecolored.bluemap.api.BlueMapAPI;
 import de.bluecolored.bluemap.api.markers.MarkerSet;
 import de.bluecolored.bluemap.api.markers.ShapeMarker;
 import de.bluecolored.bluemap.api.math.Color;
@@ -62,20 +61,13 @@ import de.bluecolored.bluemap.api.math.Shape;
 
 public final class ShapeMarkers implements Listener
 {
-    private PlotMarkers plugin;
-    private BlueMapAPI bmAPI;
+    private final PlotMarkers plugin;
+    private volatile MarkerState state;
+
+    private record MarkerState(Map<String, MarkerSet> markerSets, Map<String, Vector2d> plotSizes) {}
     
     // Maximum runtime of task creating/updating markers
     final long maxTaskTime = 10; // msec
-    
-    // Only output markers in these worlds
-    private Set<String> worldNames;
-    
-    // BlueMap marker set
-    private ConcurrentHashMap<String, MarkerSet> markerSets;
-    
-    // Size of plots in each world
-    private ConcurrentHashMap<String, Vector2d> plotSize = new ConcurrentHashMap<String, Vector2d>();
     
     // Maps to handle passing data between events
     private Map<String, List<PlotId>> pendingUnlink = Collections.synchronizedMap(new HashMap<String, List<PlotId>>());
@@ -83,25 +75,24 @@ public final class ShapeMarkers implements Listener
     
     // -------------------------------------------------------------------------
     
-    public ShapeMarkers(PlotMarkers plugin, BlueMapAPI bmAPI, ConcurrentHashMap<String, MarkerSet> markerSets)
+    public ShapeMarkers(PlotMarkers plugin, ConcurrentHashMap<String, MarkerSet> markerSets)
     {
         this.plugin = plugin;
-        this.bmAPI = bmAPI;
-        this.markerSets = markerSets;
-        
+        rebuild(markerSets);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.psAPI.registerListener(this);
-        
-        // Get list of worlds from config file
-        worldNames = plugin.config.getWorlds();
-        
-        // Calculate the plot size for each world
-        for (String worldName : worldNames)
+    }
+
+    void rebuild(Map<String, MarkerSet> markerSets)
+    {
+        Map<String, Vector2d> plotSizes = new HashMap<>();
+        for (String worldName : markerSets.keySet())
         {
-            Vector2d size = getPlotSize(worldName);
-            plotSize.put(worldName,  size);
+            plotSizes.put(worldName, getPlotSize(worldName));
         }
-        
+        MarkerState generation = new MarkerState(Map.copyOf(markerSets), Map.copyOf(plotSizes));
+        state = generation;
+
         // Get all the PlotSquared plots
         final Set<Plot> plots = plugin.psAPI.getAllPlots();
         final Iterator<Plot> plotIterator = plots.iterator();
@@ -109,6 +100,11 @@ public final class ShapeMarkers implements Listener
         // Break this up into pieces
         Bukkit.getScheduler().runTaskTimer(plugin, task ->
         {
+            if (state != generation)
+            {
+                task.cancel();
+                return;
+            }
             long startTime = System.currentTimeMillis();
             
             // Go through the base plots
@@ -129,15 +125,11 @@ public final class ShapeMarkers implements Listener
             // All done
             task.cancel();
             
-            for (String worldName : worldNames)
+            generation.markerSets().forEach((worldName, markerSet) ->
             {
-                MarkerSet markerSet = markerSets.get(worldName);
-                if (markerSet != null)
-                {
-                    int numMarkers = markerSet.getMarkers().size();
-                    plugin.getLogger().info("Created " + numMarkers + " shape marker" + (numMarkers == 1 ? " for " : "s for ") + worldName + ".");
-                }
-            }
+                int numMarkers = markerSet.getMarkers().size();
+                plugin.getLogger().info("Created " + numMarkers + " shape marker" + (numMarkers == 1 ? " for " : "s for ") + worldName + ".");
+            });
         }, 0L, 1L); // delay 0, period 1
     }
     
@@ -314,13 +306,9 @@ public final class ShapeMarkers implements Listener
     
     private void createShape(Plot basePlot)
     {
+        MarkerState generation = state;
         String worldName = basePlot.getWorldName();
-        
-        if (!worldNames.contains(worldName))
-        {
-            return;
-        }
-        MarkerSet markerSet = markerSets.get(worldName);
+        MarkerSet markerSet = generation.markerSets().get(worldName);
         if (markerSet == null)
         {
             return;
@@ -388,7 +376,7 @@ public final class ShapeMarkers implements Listener
         
         Vector2i[] plotCoordinates = basePlot.getConnectedPlots().stream().
                                      map(plot -> new Vector2i(plot.getId().getX()-1, plot.getId().getY()-1)).toArray(Vector2i[]::new);
-        Collection<Cheese> platter = Cheese.createPlatterFromCells(plotSize.get(worldName), plotCoordinates);
+        Collection<Cheese> platter = Cheese.createPlatterFromCells(generation.plotSizes().get(worldName), plotCoordinates);
         
         for (Cheese cheese : platter)
         {
@@ -416,20 +404,17 @@ public final class ShapeMarkers implements Listener
     
     private void removeShape(Plot plot)
     {
-        if (!worldNames.contains(plot.getWorldName()))
+        String worldName = plot.getWorldName();
+        MarkerSet markerSet = state.markerSets().get(worldName);
+        if (markerSet == null)
         {
             return;
         }
-        String worldName = plot.getWorldName();
         PlotId plotId = plot.getId();
         int idX = plotId.getX();
         int idZ = plotId.getY();
 
-        MarkerSet markerSet = markerSets.get(worldName);
-        if (markerSet != null)
-        {
-            markerSet.remove("shape" + worldName + idX + idZ);
-        }
+        markerSet.remove("shape" + worldName + idX + idZ);
     }
     
     // -------------------------------------------------------------------------

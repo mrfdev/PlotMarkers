@@ -10,11 +10,10 @@ Check the server log for:
 
 If no markers are created:
 
-- Confirm BlueMap is installed and enabled.
-- Confirm PlotSquared is installed and enabled.
+- Run `/plotmarkers status` to check whether BlueMap and PlotSquared are enabled. If PlotMarkers is unavailable, check the startup log for dependency errors.
 - Confirm the PlotSquared world exists and is loaded.
 - Confirm BlueMap has a map for the plot world.
-- Set `worlds.<world>.bluemap-map-id` if the BlueMap map ID differs from the PlotSquared world name.
+- Check [BlueMap map matching](configuration.md#bluemap-map-id-matching) if the world or map names differ.
 
 ## No BlueMap Definition For World
 
@@ -23,8 +22,8 @@ This warning means PlotMarkers found a configured PlotSquared world but could no
 Fixes:
 
 - Create a BlueMap map for that world.
-- Check the map ID in BlueMap's map config.
-- Set `bluemap-map-id` in `plugins/PlotMarkers/config.yml`.
+- Look for `Known BlueMap map ids` in the log and find the ID for the plot world.
+- Set `worlds.<world>.bluemap-map-id` in `plugins/PlotMarkers/config.yml`.
 - Restart the server.
 
 ## PlotSquared Says A World Was Not Properly Loaded

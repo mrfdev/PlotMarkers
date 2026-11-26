@@ -48,10 +48,12 @@ def database_digest(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", nargs="?", default="servers/Paper-26.3-stable")
+    parser.add_argument("directory", nargs="?", default="servers/Paper-26.3-stable-034")
     parser.add_argument("--java-home", help="Explicit installed Oracle JDK 27 home (otherwise use the shared JDK resolver)")
     parser.add_argument("--runs", type=int, default=2)
     parser.add_argument("--failure-paths", action="store_true", help="Test missing icon and unmatched map on the first run")
+    parser.add_argument("--without-multiverse", action="store_true",
+                        help="Expect Multiverse-Core absent in a fixture that loads the plot world separately")
     args = parser.parse_args()
     environment = os.environ.copy()
     if args.java_home is not None:
@@ -76,7 +78,7 @@ def main():
     fixture = (ROOT / args.directory).resolve()
     if not fixture.is_relative_to(ROOT / "servers") or fixture == ROOT / "servers":
         parser.error("Use a disposable directory under this repository's ignored servers directory")
-    if fixture.name in {"Paper-26.2", "Paper-26.3", "jdk-refresh-031"}:
+    if fixture.name in {"Paper-26.2", "Paper-26.3", "Paper-26.3-stable", "jdk-refresh-031"}:
         parser.error("The historical rollback fixtures must remain untouched")
     if args.runs < 1:
         parser.error("--runs must be positive")
@@ -155,6 +157,15 @@ def main():
             wait_for(populated_response, "live HTTP response contains both populated marker sets")
             return data, digest(json.dumps(data, sort_keys=True, allow_nan=False).encode())
 
+        def check_quit_handlers():
+            start = len(read_log())
+            send("paper dumplisteners org.bukkit.event.player.PlayerQuitEvent")
+            sample = wait_for(lambda text: "Total listeners:" in text[start:], "Paper quit listener dump")[start:]
+            handlers = re.findall(r"PlotMarkers \(com\.bobcat00\.plotmarkers\.(PoiMarkers|ShapeMarkers)\)", sample)
+            assert sorted(handlers) == ["PoiMarkers", "ShapeMarkers"], (
+                f"Expected one quit listener per marker type, found {handlers}; see {log}"
+            )
+
         def reload_map():
             before = read_log()
             pois = before.count("Created 361 POI markers for builders.")
@@ -166,6 +177,7 @@ def main():
                      and text.count("BlueMap reloaded!") > reloads, "reload completes and recreates markers")
             _, current_digest = markers()
             assert current_digest == first_marker_digest, "Marker content changed after reload"
+            check_quit_handlers()
 
         print("Starting isolated Paper run", run + 1, "log:", log, flush=True)
         with log.open("w") as output:
@@ -178,17 +190,23 @@ def main():
                 commands = ["version", "plugins", "version BlueMap", "version PlotSquared", "version WorldEdit",
                             "version PlotMarkers", "plotmarkers", "plotmarkers info", "plotmarkers version",
                             "plotmarkers status", "plotmarkers debug", "plotmarkers invalid",
-                            "plotmarkers info extra", "mv info minecraft:builders"]
+                            "plotmarkers info extra"]
+                if not args.without_multiverse:
+                    commands.extend(["version Multiverse-Core", "mv info minecraft:builders"])
                 for command in commands:
                     send(command)
                 required = [f"PlotMarkers v{release['pluginVersion']} build {release['releaseBuild']}",
                             "Artifact: " + artifact, "Compiled Paper API: io.papermc.paper:paper-api:" + api,
                             "Paper channel: STABLE", "Java target: 25; runtime:", "Status: enabled",
-                            "Configured worlds: 1", "BlueMap: enabled; PlotSquared: enabled; Multiverse-Core: enabled",
-                            "World Name: builders", "Generator: PlotSquared"]
+                            "Docs: https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/",
+                            "Configured worlds: 1", "BlueMap: enabled; PlotSquared: enabled; Multiverse-Core: "
+                            + ("not enabled" if args.without_multiverse else "enabled")]
+                if not args.without_multiverse:
+                    required.extend(["World Name: builders", "Generator: PlotSquared"])
                 wait_for(lambda text: all(item in text for item in required)
                          and text.count("Usage: /plotmarkers [info|version|status|debug]") == 2,
                          "diagnostics, integrations and invalid arguments")
+                check_quit_handlers()
                 data, marker_digest = markers()
                 (run_dir / "markers.json").write_text(json.dumps(data, indent=2) + "\n")
                 if first_marker_digest is None:
@@ -237,6 +255,8 @@ def main():
         text = read_log()
         assert process.returncode == 0, process.returncode
         assert not ERRORS.search(text), "Server error; see " + str(log)
+        if args.without_multiverse:
+            assert "Loading server plugin Multiverse-Core" not in text, "Multiverse-Core was installed"
         for expected in [f"Paper version 26.3-{release['paperApiBuild']}",
                          f"[PlotMarkers] Disabling PlotMarkers v{release['pluginVersion']}",
                          "[BlueMap] Saved and stopped!", "All RegionFile I/O tasks to complete"]:
@@ -256,6 +276,7 @@ def main():
                "java_version": runtime_properties["java.version"], "java_vendor": runtime_properties["java.vendor"],
                "artifact": artifact, "artifact_sha256": digest(installed.read_bytes()),
                "poi_markers": 361, "shape_markers": 114, "runs": summaries,
+               "multiverse_expected": not args.without_multiverse,
                "failure_paths": args.failure_paths, "database_sha256": original_database}
     (results / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print("PASS: all checks. Evidence:", results, flush=True)

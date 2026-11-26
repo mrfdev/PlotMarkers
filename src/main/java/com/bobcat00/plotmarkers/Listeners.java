@@ -38,7 +38,6 @@ public final class Listeners implements Listener
     private static final long STARTUP_DELAY_TICKS = 40L;
     
     private PlotMarkers  plugin;
-    private BlueMapAPI   bmAPI;
     private PoiMarkers   poiMarkers;
     private ShapeMarkers shapeMarkers;
     
@@ -52,7 +51,13 @@ public final class Listeners implements Listener
 
         BlueMapAPI.onEnable(api ->
         {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> setupMarkers(api), STARTUP_DELAY_TICKS);
+            Bukkit.getScheduler().runTaskLater(plugin, () ->
+            {
+                if (BlueMapAPI.getInstance().orElse(null) == api)
+                {
+                    setupMarkers(api);
+                }
+            }, STARTUP_DELAY_TICKS);
         });
     }
     
@@ -61,7 +66,6 @@ public final class Listeners implements Listener
     private void setupMarkers(BlueMapAPI api)
     {
         // BlueMap Worlds -> Maps -> MarkerSets - > Markers
-        bmAPI = api;
         ConcurrentHashMap<String, MarkerSet> poiMarkerSets = new ConcurrentHashMap<String, MarkerSet>();
         ConcurrentHashMap<String, MarkerSet> shapeMarkerSets = new ConcurrentHashMap<String, MarkerSet>();
         
@@ -131,8 +135,23 @@ public final class Listeners implements Listener
             }
         }
         
-        poiMarkers = new PoiMarkers(plugin, bmAPI, poiMarkerSets);
-        shapeMarkers = new ShapeMarkers(plugin, bmAPI, shapeMarkerSets);
+        // Keep event registrations and pre/post plot event state across map reloads.
+        if (poiMarkers == null)
+        {
+            poiMarkers = new PoiMarkers(plugin, api, poiMarkerSets);
+        }
+        else
+        {
+            poiMarkers.rebuild(api, poiMarkerSets);
+        }
+        if (shapeMarkers == null)
+        {
+            shapeMarkers = new ShapeMarkers(plugin, shapeMarkerSets);
+        }
+        else
+        {
+            shapeMarkers.rebuild(shapeMarkerSets);
+        }
     }
     
     // -------------------------------------------------------------------------

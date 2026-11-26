@@ -11,7 +11,7 @@ Open BlueMap and look for the marker sets named `Plots` and `Shapes`.
 - `Plots` shows clickable markers near the center of plots.
 - `Shapes` shows plot borders and merged plot outlines.
 
-Clicking a marker can show the plot owner, plot ID, and player date information.
+Click a marker to see the plot owner, plot ID, and any available first-played and last-seen dates.
 
 ## Available Features
 
@@ -23,10 +23,9 @@ Clicking a marker can show the plot owner, plot ID, and player date information.
 
 ## Quick Start
 
-1. Join the server and use the normal PlotSquared commands to find or manage plots.
-2. Open BlueMap in your browser.
-3. Enable the `Plots` and `Shapes` marker sets if they are hidden.
-4. Use `/plotmarkers info` in game for the documentation link.
+1. Open BlueMap in your browser and select the plot world.
+2. Enable the `Plots` and `Shapes` marker sets if they are hidden.
+3. Use `/plotmarkers info` in game for the documentation link.
 
 ## Commands
 
@@ -39,7 +38,7 @@ Clicking a marker can show the plot owner, plot ID, and player date information.
 
 ## Permissions or Rank Requirements
 
-PlotMarkers does not define custom permissions. The map markers are generated automatically from PlotSquared data.
+PlotMarkers commands require no plugin permission.
 
 Access to claim, merge, delete, or manage plots is controlled by PlotSquared and the server's normal rank permissions.
 

@@ -4,17 +4,17 @@ PlotMarkers exposes one command with four diagnostic subcommands.
 
 | Command | Description | Permission |
 | --- | --- | --- |
-| `/plotmarkers info` | Shows the plugin name, short description, useful starting command, installed version, and canonical docs URL. | None |
-| `/plotmarkers version` | Shows the semantic version, shared build number, and release artifact filename. | None |
-| `/plotmarkers status` | Shows enable state, configured-world count, and BlueMap, PlotSquared, and Multiverse-Core integration state. | None |
-| `/plotmarkers debug` | Shows generated release metadata, compiled Paper API, Paper channel, Java target/runtime, server version, and integrations. | None |
+| `/plotmarkers info` | Shows the plugin version and build, short description, Paper and Java targets, and documentation link. | None |
+| `/plotmarkers version` | Shows the plugin version, release build number, and artifact filename. | None |
+| `/plotmarkers status` | Shows the configured-world count and whether PlotMarkers, BlueMap, PlotSquared, and Multiverse-Core are enabled. | None |
+| `/plotmarkers debug` | Shows release metadata, compiled Paper API and channel, Java target and runtime, server version, configured-world count, and integration status. | None |
 
-Running `/plotmarkers` without arguments also shows the info output.
+Running `/plotmarkers` without arguments also shows the info output. The first argument supports tab completion.
 
-Unknown subcommands return:
+Unknown subcommands and extra arguments show this usage message.
 
 ```text
 Usage: /plotmarkers [info|version|status|debug]
 ```
 
-Plot claiming and plot management commands are provided by PlotSquared, not PlotMarkers.
+Use PlotSquared commands to claim or manage plots.

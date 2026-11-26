@@ -1,23 +1,24 @@
 ## Maintained release and test server
 
-- Current release: 2.0.4 build 033, Paper 26.3 build 175 STABLE, API coordinate
-  `io.papermc.paper:paper-api:26.3.build.175-stable`. Use the STABLE channel for future builds and testing.
+- Current release: 2.0.4 build 034, Paper 26.3 build 263 STABLE, API coordinate
+  `io.papermc.paper:paper-api:26.3.build.263-stable`. Use the STABLE channel for future builds and testing.
 - Build with `./scripts/rebuild.sh`: installed Oracle JDK 25 runs Gradle and compiles
   plugin and test sources; installed Oracle JDK 27 runs automated tests and their
-  child JVMs. Both source sets target Java 25 bytecode. Reuse build 033 for verification retries.
-- Run the ignored `servers/Paper-26.3-stable/` instance on JDK 27 using
+  child JVMs. Both source sets target Java 25 bytecode. Reuse build 034 for verification retries.
+- Run the ignored `servers/Paper-26.3-stable-034/` instance on JDK 27 using
   `./scripts/start-test-server.sh`. PaperScript uses STABLE and session
-  `plotmarkers-paper-26-3-033`; local ports are 28773 (TCP game), 28774 (UDP query,
+  `plotmarkers-paper-26-3-034`; local ports are 28773 (TCP game), 28774 (UDP query,
   disabled), 28775 (TCP RCON, disabled), and 28776 (TCP BlueMap). Check availability
   before startup. Keep DiscordSRV inactive.
-- Preserve `servers/Paper-26.2/`, `servers/Paper-26.3/`, and `servers/jdk-refresh-031/` as rollback material.
+- Preserve `servers/Paper-26.2/`, `servers/Paper-26.3/`, `servers/Paper-26.3-stable/`,
+  and `servers/jdk-refresh-031/` as rollback material.
 - The former shared test server at
   `/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
   (confirmed 2026-10-25). No replacement shared deployment target is designated.
   Do not recreate that path or use historical deployment receipts as a current
   destination. Future shared-server deployments need a user-specified destination;
   the repository-local fixture above remains the maintained test environment.
-- Follow [testing](docs/testing.md) and [the upgrade record](docs/releases/2.0.4-build-033-paper-26.3-stable.md).
+- Follow [testing](docs/testing.md) and [the upgrade record](docs/releases/2.0.4-build-034-paper-26.3-stable.md).
   Start Paper compatibility reviews at <https://docs.papermc.io/llms.txt>, then
   consult official docs and exact-version Javadocs. Keep exploit protections at
   their safe defaults and keep all server data and JARs out of Git.
@@ -53,7 +54,7 @@
 
 ### Issue tracker
 
-Issues and specs are tracked as GitHub issues. See `docs/agents/issue-tracker.md`.
+GitHub Issues is disabled for this repository. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

@@ -38,10 +38,10 @@ Gradle init scripts for stale overrides. The normal workflow needs no changes to
 global Java/Gradle settings. Preserve the project selection hook if regenerating
 the wrapper scripts.
 
-The current target is **Paper 26.3 build 175 STABLE**, with API
-`io.papermc.paper:paper-api:26.3.build.175-stable`. Version 2.0.4 build 033 is
-reserved for this migration; reuse 033 for verification retries. Do not change
-Minecraft versions or fall back to an experimental channel when a check fails.
+The current target is **Paper 26.3 build 263 STABLE**, with API
+`io.papermc.paper:paper-api:26.3.build.263-stable`. Use version 2.0.4 build 034 for
+this target and reuse 034 for verification retries. Keep the same Minecraft
+version and the STABLE channel when investigating a failed check.
 
 `gradle.properties` pins the release, API build, stable channel and official
 server SHA-256. `scripts/start-test-server.sh` reads those values directly, verifies
@@ -79,15 +79,16 @@ The full rebuild also runs this task. Inspect `build/test-results/test/` and
 child JVM identities. Report successful execution and any failures from the
 current run rather than treating toolchain configuration alone as verification.
 
-Install only `build/libs/1MB-PlotMarkers-v2.0.4-033-j25-26.3.jar`. The thin JAR
+Install only `build/libs/1MB-PlotMarkers-v2.0.4-034-j25-26.3.jar`. The thin JAR
 requires externally supplied BMUtils and bStats; artifact checks cover it, but
 the maintained runtime smoke test uses the shaded JAR.
 
 ## Isolated populated fixture
 
-Use `servers/Paper-26.3-stable/`. Preserve `servers/Paper-26.2/`,
-`servers/Paper-26.3/`, and `servers/jdk-refresh-031/` as historical rollback
-fixtures. Never test against production. All worlds,
+Use `servers/Paper-26.3-stable-034/`. Preserve `servers/Paper-26.2/`,
+`servers/Paper-26.3/`, `servers/Paper-26.3-stable/`, and
+`servers/jdk-refresh-031/` as historical rollback fixtures. Use only local,
+disposable instances for integration tests. All worlds,
 databases, downloads, JARs and raw evidence remain ignored by Git.
 
 The former shared test server at
@@ -97,11 +98,12 @@ test environment. No replacement shared deployment target is designated; see
 [deployment guidance](installation.md#deployment-target). Historical release
 records retain their original deployment paths and receipts.
 
-The stable fixture is a separate filesystem copy of the project's existing
+The stable fixture is a separate filesystem copy of the build 033
 populated fixture. It includes `spawn/`, local PlotSquared SQLite databases,
 PlotMarkers config and icon, BlueMap assets and maps, and Multiverse world
 configuration. It runs only BlueMap, PlotSquared, WorldEdit, Multiverse-Core, and
-PlotMarkers. CMI, LuckPerms, DiscordSRV and other optional plugins are absent.
+PlotMarkers. Use the [verified versions](releases/2.0.4-build-034-paper-26.3-stable.md#runtime-targets).
+CMI, LuckPerms, DiscordSRV and other optional plugins are absent.
 Do not copy production credentials. Disable bStats/BlueMap metrics and PlotSquared
 Mojang/background UUID lookups; use the fixture's existing local records.
 
@@ -112,12 +114,12 @@ Paper exploit protections at safe defaults, including duplication, unsafe portal
 tripwire bypass, and oversized-component sanitizer settings.
 
 PaperScript in this disposable instance uses `STABLE` for `default_channel` and
-`check_latest_channel_only`, with session `plotmarkers-paper-26-3-033`. Download
+`check_latest_channel_only`, with session `plotmarkers-paper-26-3-034`. Download
 and verify only the reviewed build:
 
 ```bash
-cd servers/Paper-26.3-stable
-./paperscript.sh --yes --no-metadata-cache download --version 26.3 --build 175 --channel STABLE
+cd servers/Paper-26.3-stable-034
+./paperscript.sh --yes --no-metadata-cache download --version 26.3 --build 263 --channel STABLE
 ./paperscript.sh verify
 ```
 
@@ -137,8 +139,10 @@ The Python 3 standard-library harness performs two complete startup/shutdown
 cycles per invocation. It checks generated diagnostics, invalid arguments,
 integration availability, the plot world generator, 361 POIs and 114 shapes over
 BlueMap HTTP, custom icon bytes, two reloads per cycle, and identical marker
-content after restart. Marker checks query the running HTTP server after fresh
-creation logs; they do not require BlueMap's optional marker-file exports.
+content after restart. Paper's `dumplisteners` command verifies one POI and one
+shape quit listener at startup and after each reload. Marker checks query the
+running HTTP server after fresh creation logs. BlueMap's marker-file exports
+are optional.
 It requires all four dimensions to save, process exit 0,
 and no linkage, task, enable, or disable errors. It also checks that PlotMarkers
 configuration/icons and the logical contents of the local PlotSquared database
@@ -146,10 +150,26 @@ are unchanged. `--failure-paths` temporarily removes an icon and adds an unmatch
 map entry, verifies warnings and continued marker generation, and restores both.
 Run it only against a disposable fixture.
 
-Evidence is written to `servers/verification-033/<run-id>/`: console and Paper
+To exercise PlotMarkers without Multiverse-Core, use the disposable
+`servers/Paper-26.3-stable-034-no-multiverse/` copy. It uses loopback ports
+28783–28786. Remove the Multiverse-Core JAR from the copy and install the local
+`fixture-world-loader.jar` from `servers/upgrade-034/fixture-world-loader/`.
+This test helper loads the existing `minecraft:builders` dimension with the
+PlotSquared generator after PlotSquared and before BlueMap and PlotMarkers.
+Then run:
+
+```bash
+python3 scripts/smoke-test.py servers/Paper-26.3-stable-034-no-multiverse --without-multiverse --runs 1
+```
+
+The harness checks that PlotMarkers reports Multiverse-Core as unavailable and
+still generates and reloads both marker sets.
+
+Evidence is written to `servers/verification-034/<run-id>/`: console and Paper
 logs, HTTP marker snapshots, and a JSON summary. The
-[build 033 release record](releases/2.0.4-build-033-paper-26.3-stable.md) records
+[build 034 verification record](releases/2.0.4-build-034-paper-26.3-stable.md) records
 actual results, dependency versions, warnings and limitations. Historical
+[build 033](releases/2.0.4-build-033-paper-26.3-stable.md),
 [build 032](releases/2.0.4-paper-26.3.md) and
 [build 031](releases/2.0.3-build-031-tests.md) records remain unchanged.
 
@@ -158,7 +178,7 @@ checking the ports. Useful commands are `version`, `plugins`, `plotmarkers info`
 `plotmarkers version`, `plotmarkers status`, `plotmarkers debug`,
 `mv info minecraft:builders`, `bluemap reload`, and `stop`.
 
-## Local toolchain verification, 2026-10-25
+## Build 033 toolchain verification, 2026-10-25
 
 These are observed installations on this Mac, not configured path pins:
 
@@ -219,8 +239,8 @@ Remaining limits: the JUnit tests cover toolchain behavior, while the populated
 fixture supplies automated plugin integration coverage. Interactive Java/Bedrock
 player scenarios below and standalone thin-JAR runtime deployment were not tested
 in this toolchain change. Existing third-party runtime warnings are retained in
-the smoke-test summary; they did not cause a test failure. All work remains local;
-no release or repository changes were published.
+the smoke-test summary, and the tests passed. The logs and fixture stayed local.
+The tested shaded JAR was published in the [build 033 GitHub release](https://github.com/mrfdev/PlotMarkers/releases/tag/v2.0.4-033).
 
 ## Manual player verification
 

@@ -54,17 +54,13 @@ import de.bluecolored.bluemap.api.markers.POIMarker;
 
 public final class PoiMarkers implements Listener
 {
-    private PlotMarkers plugin;
-    private BlueMapAPI bmAPI;
+    private final PlotMarkers plugin;
+    private volatile MarkerState state;
+
+    private record MarkerState(BlueMapAPI api, Map<String, MarkerSet> markerSets) {}
     
     // Maximum runtime of task creating/updating markers
     final long maxTaskTime = 10; // msec
-    
-    // Only output markers in these worlds
-    private Set<String> worldNames;
-    
-    // BlueMap marker set
-    private ConcurrentHashMap<String, MarkerSet> markerSets;
     
     // Map to handle passing data between events
     private Map<String, List<PlotId>> pendingDelete = Collections.synchronizedMap(new HashMap<String, List<PlotId>>());
@@ -74,14 +70,15 @@ public final class PoiMarkers implements Listener
     public PoiMarkers(PlotMarkers plugin, BlueMapAPI bmAPI, ConcurrentHashMap<String, MarkerSet> markerSets)
     {
         this.plugin = plugin;
-        this.bmAPI = bmAPI;
-        this.markerSets = markerSets;
-        
+        rebuild(bmAPI, markerSets);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.psAPI.registerListener(this);
-        
-        // Get list of worlds from config file
-        worldNames = plugin.config.getWorlds();
+    }
+
+    void rebuild(BlueMapAPI api, Map<String, MarkerSet> markerSets)
+    {
+        MarkerState generation = new MarkerState(api, Map.copyOf(markerSets));
+        state = generation;
         
         // Get all the PlotSquared plots
         final Set<Plot> plots = plugin.psAPI.getAllPlots();
@@ -90,6 +87,11 @@ public final class PoiMarkers implements Listener
         // Break this up into pieces
         Bukkit.getScheduler().runTaskTimer(plugin, task ->
         {
+            if (state != generation)
+            {
+                task.cancel();
+                return;
+            }
             long startTime = System.currentTimeMillis();
             
             // Create a marker for each plot
@@ -105,15 +107,11 @@ public final class PoiMarkers implements Listener
             // All done
             task.cancel();
             
-            for (String worldName : worldNames)
+            generation.markerSets().forEach((worldName, markerSet) ->
             {
-                MarkerSet markerSet = markerSets.get(worldName);
-                if (markerSet != null)
-                {
-                    int numMarkers = markerSet.getMarkers().size();
-                    plugin.getLogger().info("Created " + numMarkers + " POI marker" + (numMarkers == 1 ? " for " : "s for ") + worldName + ".");
-                }
-            }
+                int numMarkers = markerSet.getMarkers().size();
+                plugin.getLogger().info("Created " + numMarkers + " POI marker" + (numMarkers == 1 ? " for " : "s for ") + worldName + ".");
+            });
         }, 0L, 1L); // delay 0, period 1
     }
     
@@ -220,13 +218,9 @@ public final class PoiMarkers implements Listener
     
     private void createMarker(Plot plot)
     {
+        MarkerState generation = state;
         String worldName = plot.getWorldName();
-        
-        if (!worldNames.contains(worldName))
-        {
-            return;
-        }
-        MarkerSet markerSet = markerSets.get(worldName);
+        MarkerSet markerSet = generation.markerSets().get(worldName);
         if (markerSet == null)
         {
             return;
@@ -302,6 +296,7 @@ public final class PoiMarkers implements Listener
         if (!plugin.config.getCustomIcon(worldName).isEmpty())
         {
             // Set icon to be used
+            BlueMapAPI bmAPI = generation.api();
             BlueMapMap map = null;
             BlueMapWorld world = bmAPI.getWorld(worldName).orElse(null);
             if (world != null && !world.getMaps().isEmpty())
@@ -337,21 +332,18 @@ public final class PoiMarkers implements Listener
     
     private void removeMarker(Plot plot)
     {
-        if (!worldNames.contains(plot.getWorldName()))
+        String worldName = plot.getWorldName();
+        MarkerSet markerSet = state.markerSets().get(worldName);
+        if (markerSet == null)
         {
             return;
         }
-        String worldName = plot.getWorldName();
         Location top = plot.getTopAbs();
         Location bottom = plot.getBottomAbs();
         double x = (top.getX() + bottom.getX()) / 2.0;
         double z = (top.getZ() + bottom.getZ()) / 2.0;
         
-        MarkerSet markerSet = markerSets.get(worldName);
-        if (markerSet != null)
-        {
-            markerSet.remove(worldName + x + z);
-        }
+        markerSet.remove(worldName + x + z);
     }
 
 }

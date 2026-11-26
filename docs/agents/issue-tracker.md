@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+GitHub is the designated issue tracker for this repo. GitHub Issues is currently disabled, and this repo has no local issue tracker. Use the `gh` CLI for GitHub operations. The issue workflows below apply when GitHub Issues is enabled.
 
 ## Conventions
 

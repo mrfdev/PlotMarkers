@@ -2,7 +2,7 @@
 
 PlotMarkers creates `plugins/PlotMarkers/config.yml` at startup. It detects PlotSquared plot worlds and adds missing per-world defaults without overwriting existing settings.
 
-Configuration is read when BlueMap enables and PlotMarkers sets up marker sets. Restart the server after changing PlotMarkers settings. There is no reload command.
+Restart the server after changing PlotMarkers settings. PlotMarkers also rereads its config and rebuilds the marker sets when BlueMap reloads.
 
 ## Top-Level Settings
 
@@ -23,7 +23,7 @@ worlds:
 | --- | --- | --- |
 | `override-y` | `true` | Uses the configured `y` value for marker height. If `false`, PlotMarkers uses the average plot height. |
 | `y` | `63` | Marker height when `override-y` is enabled. Normally set this to one block above the plot surface. |
-| `bluemap-map-id` | empty | Optional BlueMap map ID when the BlueMap map ID differs from the PlotSquared world name. Usually the BlueMap map config file name without `.conf`. |
+| `bluemap-map-id` | empty | Optional BlueMap map ID, usually the BlueMap map config filename without `.conf`. See [map matching](#bluemap-map-id-matching). |
 | `custom-icon` | empty | Optional icon file in the PlotMarkers plugin folder for POI markers. |
 | `custom-icon-anchor-x` | `0` | X pixel anchor for the custom icon. |
 | `custom-icon-anchor-y` | `0` | Y pixel anchor for the custom icon. |
@@ -46,7 +46,7 @@ Set `custom-icon` to a file name inside the PlotMarkers plugin folder. PlotMarke
 
 ## BlueMap Map ID Matching
 
-PlotMarkers first tries to find a BlueMap world matching the PlotSquared world name. It also supports Paper 26 layouts where Bukkit worlds may appear as dimensions under the primary save folder. If needed, set `bluemap-map-id` to the BlueMap map ID for that PlotSquared world.
+PlotMarkers uses all maps for a BlueMap world that matches the PlotSquared world name. It also adds the map identified by `bluemap-map-id` if that map exists. If the setting is empty or the map ID is unknown, PlotMarkers looks for a map whose ID matches the PlotSquared world name. This lookup supports Paper worlds stored as dimensions under the primary save folder, where the BlueMap world name may be the primary save folder.
 
 ## Persistent Data
 

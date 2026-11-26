@@ -9,7 +9,7 @@ Marker sets:
 - `Plots`
 - `Shapes`
 
-The BlueMap map or world must match the PlotSquared world, or `bluemap-map-id` must be set in PlotMarkers config.
+See [BlueMap map matching](configuration.md#bluemap-map-id-matching) for how PlotMarkers chooses maps for each PlotSquared world.
 
 ## PlotSquared
 
@@ -37,9 +37,9 @@ On Paper 26.1 and newer, Multiverse must persist custom worlds by their namespac
 
 The resulting `plugins/Multiverse-Core/worlds.yml` entry must be named `minecraft:builders`, while PlotSquared and Bukkit continue to expose the Bukkit world name as `builders`.
 
-## WorldEdit and WorldGuard
+## WorldEdit
 
-WorldEdit and WorldGuard are common dependencies in PlotSquared server stacks, but PlotMarkers does not call their APIs directly.
+PlotSquared requires either WorldEdit or FastAsyncWorldEdit. The maintained PlotMarkers test fixture uses WorldEdit. Follow the [PlotSquared installation guide](https://github.com/IntellectualSites/documentation/blob/main/plotsquared/installation/installation.md) for provider requirements.
 
 ## PlaceholderAPI
 

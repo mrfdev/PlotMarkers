@@ -27,7 +27,7 @@ case "$release_build" in ''|*[!0-9]*) echo "Invalid release build" >&2; exit 1 ;
 case "$paper_sha256" in ''|*[!0-9a-f]*) echo "Invalid Paper SHA-256" >&2; exit 1 ;; esac
 [ "${#paper_sha256}" -eq 64 ] || { echo "Invalid Paper SHA-256" >&2; exit 1; }
 
-cd "${1:-servers/Paper-26.3-stable}"
+cd "${1:-servers/Paper-26.3-stable-034}"
 case "$(pwd -P)" in
     "$repo_root"/servers/*) ;;
     *) echo "Only isolated directories under $repo_root/servers are allowed." >&2; exit 1 ;;

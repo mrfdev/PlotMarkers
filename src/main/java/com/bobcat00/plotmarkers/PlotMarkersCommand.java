@@ -22,7 +22,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 
 public final class PlotMarkersCommand implements TabExecutor
 {
-    private static final String DOCS_URL = "https://docs.1moreblock.com/custom-server-plugins/plotmarkers/";
+    private static final String DOCS_URL = "https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/";
     private static final List<String> SUBCOMMANDS = List.of("info", "version", "status", "debug");
 
     private final PlotMarkers plugin;
