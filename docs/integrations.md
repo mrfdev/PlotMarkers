@@ -11,17 +11,21 @@ Marker sets:
 
 See [BlueMap map matching](configuration.md#bluemap-map-id-matching) for how PlotMarkers chooses maps for each PlotSquared world.
 
+The standalone plugin owns only its `poimarkers` and `shapemarkers` sets. It skips a map if either ID is occupied and detaches only the objects it installed. Individual marker IDs distinguish area and both coordinates. Links to old individual IDs may need updating. Never enable another PlotMarkers implementation at the same time.
+
 ## PlotSquared
 
 PlotSquared is required. PlotMarkers reads PlotSquared plot areas, plots, owners, plot IDs, and plot size information.
 
 PlotMarkers listens for PlotSquared events including:
 
-- Plot claim
-- Plot owner change
+- Plot claim and auto-claim
+- Plot owner change and purchase
 - Plot merge
 - Plot unlink
 - Plot delete
+
+The event handlers queue addresses for a main-thread check against currently owned plots. Cancelled pre-events do not determine the published state. Only reciprocal links contribute to merged outlines. Terrain clearing can unlink a group before its final deletion. After a confirmed deletion the queue checks displayed cells for lost ownership, within the same tick budget. Cells that another player has already reclaimed survive the check. One shared quit handler refreshes the player's markers after four ticks. Ownership comes from PlotSquared UUIDs. Display names and available dates come from local Paper player records. A missing name falls back to the UUID.
 
 ## Multiverse-Core
 
@@ -39,7 +43,7 @@ The resulting `plugins/Multiverse-Core/worlds.yml` entry must be named `minecraf
 
 ## WorldEdit
 
-PlotSquared requires either WorldEdit or FastAsyncWorldEdit. The maintained PlotMarkers test fixture uses WorldEdit. Follow the [PlotSquared installation guide](https://github.com/IntellectualSites/documentation/blob/main/plotsquared/installation/installation.md) for provider requirements.
+Use the [reviewed PlotSquared and EngineHub WorldEdit pairing](installation.md#requirements) on these Paper builds. Compatibility of the stable compile APIs does not establish support for another runtime generator.
 
 ## PlaceholderAPI
 

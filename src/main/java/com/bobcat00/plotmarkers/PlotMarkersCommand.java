@@ -12,15 +12,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabExecutor;
 
+import io.papermc.paper.command.brigadier.BasicCommand;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 
-public final class PlotMarkersCommand implements TabExecutor
+public final class PlotMarkersCommand implements BasicCommand
 {
     private static final String DOCS_URL = "https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/";
     private static final List<String> SUBCOMMANDS = List.of("info", "version", "status", "debug");
@@ -33,18 +33,20 @@ public final class PlotMarkersCommand implements TabExecutor
     }
 
     @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args)
+    public void execute(CommandSourceStack source, String[] args)
     {
+        CommandSender sender = source.getSender();
+        String label = "plotmarkers";
         if (args.length == 0)
         {
             sendInfo(sender, label);
-            return true;
+            return;
         }
 
         if (args.length != 1)
         {
             sendUsage(sender, label);
-            return true;
+            return;
         }
 
         switch (args[0].toLowerCase(Locale.ROOT))
@@ -55,12 +57,15 @@ public final class PlotMarkersCommand implements TabExecutor
             case "debug" -> sendDebug(sender);
             default -> sendUsage(sender, label);
         }
-        return true;
     }
 
     @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args)
+    public List<String> suggest(CommandSourceStack source, String[] args)
     {
+        if (args.length == 0)
+        {
+            return SUBCOMMANDS;
+        }
         if (args.length != 1)
         {
             return Collections.emptyList();
@@ -95,7 +100,7 @@ public final class PlotMarkersCommand implements TabExecutor
     {
         sendVersionHeader(sender);
         sender.sendMessage(Component.text("Status: enabled", NamedTextColor.GREEN));
-        sender.sendMessage(Component.text("Configured worlds: " + plugin.config.getWorlds().size(), NamedTextColor.WHITE));
+        sender.sendMessage(Component.text("Configured worlds: " + plugin.config.worlds().size(), NamedTextColor.WHITE));
         sender.sendMessage(Component.text("BlueMap: " + pluginStatus("BlueMap"), NamedTextColor.WHITE));
         sender.sendMessage(Component.text("PlotSquared: " + pluginStatus("PlotSquared"), NamedTextColor.WHITE));
         sender.sendMessage(Component.text("Multiverse-Core: " + pluginStatus("Multiverse-Core"), NamedTextColor.WHITE));
@@ -111,7 +116,7 @@ public final class PlotMarkersCommand implements TabExecutor
         sender.sendMessage(Component.text("Java target: " + metadata().javaTarget()
                 + "; runtime: " + System.getProperty("java.version"), NamedTextColor.GRAY));
         sender.sendMessage(Component.text("Server: " + plugin.getServer().getVersion(), NamedTextColor.GRAY));
-        sender.sendMessage(Component.text("Configured worlds: " + plugin.config.getWorlds().size(), NamedTextColor.GRAY));
+        sender.sendMessage(Component.text("Configured worlds: " + plugin.config.worlds().size(), NamedTextColor.GRAY));
         sender.sendMessage(Component.text("BlueMap: " + pluginStatus("BlueMap")
                 + "; PlotSquared: " + pluginStatus("PlotSquared")
                 + "; Multiverse-Core: " + pluginStatus("Multiverse-Core"), NamedTextColor.GRAY));

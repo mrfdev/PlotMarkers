@@ -9,7 +9,7 @@ PlotMarkers exposes one command with four diagnostic subcommands.
 | `/plotmarkers status` | Shows the configured-world count and whether PlotMarkers, BlueMap, PlotSquared, and Multiverse-Core are enabled. | None |
 | `/plotmarkers debug` | Shows release metadata, compiled Paper API and channel, Java target and runtime, server version, configured-world count, and integration status. | None |
 
-Running `/plotmarkers` without arguments also shows the info output. The first argument supports tab completion.
+Running `/plotmarkers` without arguments also shows the info output. The first argument supports case-insensitive tab completion. Paper registers the command and its `/plotmarkers:plotmarkers` namespace through `BasicCommand` at enable time. It has no permission gate. The debug output identifies the compiled API and running server separately.
 
 Unknown subcommands and extra arguments show this usage message.
 

@@ -1,8 +1,8 @@
 # Configuration
 
-PlotMarkers creates `plugins/PlotMarkers/config.yml` at startup. It detects PlotSquared plot worlds and adds missing per-world defaults without overwriting existing settings.
+PlotMarkers prepares `plugins/PlotMarkers/config.yml` after the startup delay. It detects PlotSquared plot worlds and adds missing per-world defaults without overwriting existing settings. Complete files stay byte-identical. Missing defaults are saved with an atomic file replacement.
 
-Restart the server after changing PlotMarkers settings. PlotMarkers also rereads its config and rebuilds the marker sets when BlueMap reloads.
+An authorized BlueMap reload or a planned restart rereads settings and rebuilds the marker sets. Wait for both marker totals before checking the map or requesting another reload.
 
 ## Top-Level Settings
 
@@ -12,7 +12,7 @@ Restart the server after changing PlotMarkers settings. PlotMarkers also rereads
 
 ## Per-World Settings
 
-PlotMarkers writes settings under:
+The following keys belong to a world section.
 
 ```yaml
 worlds:
@@ -31,20 +31,21 @@ worlds:
 | `fill-opacity` | `0.1` | Shape marker fill opacity from `0.0` to `1.0`. |
 | `line-color` | `#3388ff` | Shape marker line color in `#rrggbb` format. |
 | `line-opacity` | `1.0` | Shape marker line opacity from `0.0` to `1.0`. |
-| `line-width` | `5` | Shape marker line width. |
+| `line-width` | `5` | Nonnegative integer border width. |
+
+An invalid date format, color, opacity or line width produces a warning and an in-memory default. Invalid YAML or a non-mapping world section stops the new load and leaves the file intact. Correct the file and reload BlueMap. A missing first-played date displays as `Unknown`. A missing last-seen date falls back to first played.
 
 ## Marker Sets
 
-For each configured world with a matching BlueMap map, PlotMarkers creates:
-
-- `Plots`: POI markers for plots.
-- `Shapes`: shape markers for plot borders and merged plot outlines.
+For each configured world with a matching BlueMap map, the **Plots** layer shows a POI marker for each owned cell. The **Shapes** layer shows plot borders and merged outlines.
 
 ## Custom Icons
 
-Set `custom-icon` to a file name inside the PlotMarkers plugin folder. PlotMarkers copies the icon to BlueMap asset storage during marker setup and uses the configured anchor values for POI markers.
+Set `custom-icon` to a regular image file directly in the PlotMarkers plugin folder, for example `marker_tower_red.png`. Use a simple filename with a PNG, JPEG, GIF, WebP, SVG, ICO or AVIF extension. Directory paths and symbolic links are rejected. Only use trusted images. Each map receives its own asset URL and the configured anchor. A missing, empty, rejected or unwritable image falls back to BlueMap's default icon for that map.
 
 ## BlueMap Map ID Matching
+
+Use the actual ID reported by BlueMap on startup. For example, BlueMap 5.31 loads `pm-alias.conf` as `pm_alias`.
 
 PlotMarkers uses all maps for a BlueMap world that matches the PlotSquared world name. It also adds the map identified by `bluemap-map-id` if that map exists. If the setting is empty or the map ID is unknown, PlotMarkers looks for a map whose ID matches the PlotSquared world name. This lookup supports Paper worlds stored as dimensions under the primary save folder, where the BlueMap world name may be the primary save folder.
 

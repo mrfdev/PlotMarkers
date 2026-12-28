@@ -70,14 +70,14 @@ Set `y` to one block above the plot surface. If you want PlotMarkers to use the 
 
 ## Custom Icon Does Not Show
 
-- Confirm the icon file is inside the PlotMarkers plugin folder.
+- Confirm the icon is a regular, nonempty image directly inside the PlotMarkers plugin folder. Check the [filename restrictions](configuration.md#custom-icons).
 - Confirm `custom-icon` matches the file name.
 - Confirm BlueMap loaded successfully.
 - Check the log for an icon-copy warning.
 
 ## Config Changes Did Not Apply
 
-Restart the server. PlotMarkers does not provide a reload command.
+Check for an invalid YAML or conflicting marker ID warning first. PlotMarkers has no reload command. After correcting the file, use an approved BlueMap reload or a planned restart. Let BlueMap finish and wait for both marker count lines before requesting another reload. If a custom icon cannot be copied, the default icon remains usable.
 
 ## Hard Compatibility Errors
 

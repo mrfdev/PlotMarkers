@@ -2,90 +2,75 @@
 
 ## Requirements
 
-- Java 25 or newer for the server; installed Oracle JDK 25 for source builds and Oracle JDK 27 for automated tests and the maintained test server
-- Paper 26.3 build 263 STABLE
-- BlueMap
-- PlotSquared
-- WorldEdit or FastAsyncWorldEdit, as required by PlotSquared
-- Optional: Multiverse-Core for world management in multi-world server setups
+- The maintained target is Paper 26.4.1 build 91 BETA. The compatibility target
+  is build 90 BETA. Both use the same standalone PlotMarkers JAR.
+- Use installed Oracle JDK 27 for the maintained server tests. The plugin
+  targets Java 25 bytecode and compiles against
+  `io.papermc.paper:paper-api:26.4.1.build.91-beta`.
+- Use BlueMap 5.31, PlotSquared 7.6.1 Premium with the reviewed PR4993 patch,
+  and EngineHub WorldEdit 7.4.7 snapshot 7756 on #90 or 7762 on #91.
+  The compile APIs are BlueMap 2.8.4, PlotSquared Core 7.6.1 and WorldEdit Core 7.4.6.
+  Keep the approved provider combination for new terrain. Stock PlotSquared
+  and FAWE were outside this release's matrix.
+- Multiverse-Core 5.9.0 is optional. The plot world must be loaded.
+  Keep any bundled PlotMarkers module in another plugin disabled.
 
-The plugin compiles against `io.papermc.paper:paper-api:26.3.build.263-stable` and targets Java 25 bytecode.
-It compiles against `com.intellectualsites.plotsquared:plotsquared-core:7.6.0`.
-See the [verification record](releases/2.0.4-build-034-paper-26.3-stable.md) for the exact tested plugin versions.
+## Build from source
 
-## Build From Source
-
-```bash
-./scripts/rebuild.sh
-```
-
-The helper runs `./gradlew --no-daemon clean build docsCheck`. Both commands
-discover installed Oracle JDK 25 and 27 using macOS `java_home` and validate their
-actual versions, vendor, and compilers. Gradle 9.8.2 and compilation use Oracle 25;
-automated tests and their child JVMs use Oracle 27. All plugin and test sources
-compile with `--release 25`. JDK downloads and automatic Gradle JDK discovery are
-disabled, so missing or mismatched installations stop the build.
-
-Patch upgrades need no path edits. To select specific installed homes, use
-`PLOTMARKERS_BUILD_JAVA_HOME` and `PLOTMARKERS_TEST_JAVA_HOME` (with
-`ONE_MB_BUILD_JAVA_HOME` and `ONE_MB_TEST_JAVA_HOME` as fallback aliases).
-The selections must still be Oracle 25 and 27 respectively.
-
-Install the shaded jar:
+Follow [build numbering and verification](testing.md#build-number-and-dependency-verification)
+before running `./scripts/rebuild.sh`. Installed Oracle JDK 25 runs Gradle and
+both compilers. Installed Oracle JDK 27 runs tests. Both are detected and
+validated on each invocation. Rechecking an existing JAR does not require
+a build. Use only this shaded artifact.
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.4-034-j25-26.3.jar
+build/libs/1MB-PlotMarkers-v2.0.5-038-j25-26.4.1.jar
 ```
-
-Do not install the `thin` jar unless you are intentionally managing the shaded dependencies yourself.
-
-See [build and runtime verification](testing.md) for toolchain diagnostics and
-local Paper 26.3 build 263 STABLE integration tests on Oracle JDK 27.
 
 ## Deployment target
 
-The former shared test server at
-`/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
-(confirmed 2026-10-25). No replacement shared-server destination is designated.
-Future shared-server deployments need a current destination supplied by the user;
-do not recreate the old directory. Paths and receipts in `docs/releases/` describe
-historical deployments and remain unchanged.
+Deployment and live server operations require separate explicit authorization.
+Review the [release record](releases/2.0.5-build-038-paper-26.4.1-beta.md)
+for exact checksums and test limitations. This is a plugin-only update.
+Do not upgrade Paper, replace providers, regenerate terrain or reimport existing
+worlds as part of this procedure.
 
-The repository-local `servers/Paper-26.3-stable-034/` fixture remains available for
-[isolated verification](testing.md#isolated-populated-fixture). The installation
-steps below apply once a destination server has been identified.
+1. Recheck the running Paper build, dependencies, installed PlotMarkers filename,
+   SHA-256, current marker counts and any existing warnings. Compare the candidate
+   with the recorded SHA-256 using `shasum -a 256`. Stop if the stack has drifted.
+2. In an approved maintenance window, stop Paper cleanly and wait for world saves.
+   Save the original JAR outside every plugin loading directory along with the
+   complete `plugins/PlotMarkers/` folder, BlueMap config and assets, PlotSquared
+   storage, world configuration and a consistent server backup. Keep them private.
+3. Put only the verified shaded JAR in `plugins/`. Preserve data folders, custom
+   icons, permissions and providers. Check for duplicate or queued JARs.
+4. Start normally. Check that PlotMarkers enables once, then run
+   `/plotmarkers version`, `/plotmarkers status` and `/plotmarkers debug`.
+   Confirm the actual runtime build and the compiled #91 API separately.
+5. Check the log for both marker totals. Compare the Plots and Shapes layers,
+   owners, dates, merged outlines and custom icon anchors on BlueMap with the
+   baseline. Do not treat successful startup alone as acceptance.
 
-## Server Install
+## Rollback
 
-1. Stop the server.
-2. Install or update BlueMap, PlotSquared, and its WorldEdit provider.
-3. Copy `1MB-PlotMarkers-v2.0.4-034-j25-26.3.jar` into `plugins/`.
-4. Remove older PlotMarkers jars from the top-level `plugins/` folder.
-5. Start the server.
-6. Confirm the log contains marker creation lines such as:
+If startup, data, counts, owner details, gameplay or map behavior regresses,
+stop the approved deployment and keep the logs. With authorization for the
+server operation, stop cleanly, move the new JAR out, restore the **exact**
+pre-change JAR and changed PlotMarkers settings or assets from the backup.
+Restart, recheck provider status, counts and map behavior. PlotMarkers owns no
+database. Never revert player progress, the plot database or a world as a
+routine plugin rollback. Investigate discrepancies separately. Builds 035 and
+036 are historical references for other Paper targets.
 
-```text
-[PlotMarkers] Created 1 POI marker for plotsq.
-[PlotMarkers] Created 1 shape marker for plotsq.
-```
+## New worlds only
 
-7. Run `/plotmarkers status` and `/plotmarkers debug` to confirm integrations and compiled release metadata.
-8. Open BlueMap and check the `Plots` and `Shapes` marker sets.
-
-For a separate plot world on Paper 26.1 or newer, place its data under the primary save folder and import its namespaced key. For example, with `level-name=spawn` and a builders world at `spawn/dimensions/minecraft/builders/`:
+For a separate plot dimension at `spawn/dimensions/minecraft/builders/` with
+`level-name=spawn`, the Multiverse import on a new setup is
 
 ```text
 /mv import minecraft:builders normal --generator PlotSquared
 ```
 
-Restart once after the import, then confirm `/mv info minecraft:builders` reports `World Name: builders` and `Generator: PlotSquared`.
-
-## Updating
-
-1. Stop the server.
-2. Back up `plugins/PlotMarkers/config.yml` if you have custom settings.
-3. Replace the old PlotMarkers jar with the new jar.
-4. Start the server.
-5. Review the startup log for PlotMarkers warnings.
-
-PlotMarkers adds missing config defaults without overwriting existing per-world settings.
+After a planned restart, confirm `/mv info minecraft:builders` reports the
+Bukkit world name `builders` and generator `PlotSquared`. Configure BlueMap's
+dimension and map ID as described in [configuration](configuration.md).

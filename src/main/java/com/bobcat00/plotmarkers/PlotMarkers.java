@@ -18,45 +18,43 @@ package com.bobcat00.plotmarkers;
 
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SimplePie;
-import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import com.plotsquared.core.PlotAPI;
 
-public final class PlotMarkers extends JavaPlugin {
-    
-    Config config;
-    PlotAPI psAPI;
+public final class PlotMarkers extends JavaPlugin
+{
+    volatile Config config = Config.EMPTY;
     private ReleaseMetadata releaseMetadata;
-    
+    private Listeners listeners;
+    private Metrics metrics;
+
     @Override
     public void onEnable()
     {
         releaseMetadata = ReleaseMetadata.load(this);
-        psAPI = new PlotAPI();
-        
-        config = new Config(this);
-        
-        getServer().getPluginManager().registerEvents(new Listeners(this), this);
-        PluginCommand command = getCommand("plotmarkers");
-        if (command != null)
-        {
-            PlotMarkersCommand commandHandler = new PlotMarkersCommand(this);
-            command.setExecutor(commandHandler);
-            command.setTabCompleter(commandHandler);
-        }
-        
-        // Metrics
-        
-        int pluginId = 20792;
-        Metrics metrics = new Metrics(this, pluginId);
-        metrics.addCustomChart(new SimplePie("worlds", () -> String.valueOf(config.getWorlds().size())));
+        registerCommand("plotmarkers", "Shows PlotMarkers information, status, version, and diagnostics.",
+                new PlotMarkersCommand(this));
+
+        listeners = new Listeners(this, new PlotAPI().getPlotSquared());
+        listeners.start();
+
+        metrics = new Metrics(this, 20792);
+        metrics.addCustomChart(new SimplePie("worlds", () -> String.valueOf(config.worlds().size())));
         getLogger().info("Metrics enabled if allowed by plugins/bStats/config.yml");
     }
-    
+
     @Override
     public void onDisable()
     {
+        if (listeners != null)
+        {
+            listeners.close();
+        }
+        if (metrics != null)
+        {
+            metrics.shutdown();
+        }
     }
 
     public ReleaseMetadata getReleaseMetadata()

@@ -5,6 +5,19 @@ pluginManagement {
     }
 }
 
+// Never compile (or run a test) with verification disabled or in trust-on-first-use mode.
+def start = gradle.startParameter
+if (start.dependencyVerificationMode.name() != "STRICT") {
+    throw new GradleException("PlotMarkers requires strict dependency verification.")
+}
+if (!start.writeDependencyVerifications.empty) {
+    if (start.taskNames != ["verifyReleaseDependencies"] || start.writeDependencyVerifications != ["sha256"]) {
+        throw new GradleException("Generate SHA-256 metadata separately using only verifyReleaseDependencies.")
+    }
+} else if (!file("gradle/verification-metadata.xml").isFile()) {
+    throw new GradleException("Missing reviewed gradle/verification-metadata.xml.")
+}
+
 // Fail before resolving any project toolchain if an IDE or direct Gradle launch
 // bypasses the wrapper, or stale settings change the validated selection.
 def buildJavaHome = System.getenv("PLOTMARKERS_BUILD_JAVA_HOME")
@@ -40,6 +53,10 @@ dependencyResolutionManagement {
         maven {
             name = "bluecolored"
             url = uri("https://repo.bluecolored.de/releases")
+            content {
+                includeGroup("de.bluecolored")
+                includeGroup("com.technicjelle")
+            }
         }
         maven {
             name = "enginehub"

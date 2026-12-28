@@ -11,7 +11,7 @@ Open BlueMap and look for the marker sets named `Plots` and `Shapes`.
 - `Plots` shows clickable markers near the center of plots.
 - `Shapes` shows plot borders and merged plot outlines.
 
-Click a marker to see the plot owner, plot ID, and any available first-played and last-seen dates.
+Click a marker to see the plot owner, plot ID, and any available first-played and last-seen dates. Missing dates show as `Unknown`. A new player's first-played date is also used for last seen until a separate date is available.
 
 ## Available Features
 

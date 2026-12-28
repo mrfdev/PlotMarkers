@@ -2,7 +2,7 @@
 
 PlotMarkers is a standalone 1MoreBlock plugin that adds PlotSquared plot markers to BlueMap. It creates clickable point-of-interest markers and plot-border shape markers so players can see plot ownership and plot boundaries on the web map.
 
-The plugin is based on PlotMarkers 2.x and is maintained here for Paper 26 compatibility testing.
+This repository owns the standalone plugin. It requires no 1MB-Library or BlueMapAddons module.
 
 ## Features
 
@@ -16,19 +16,20 @@ The plugin is based on PlotMarkers 2.x and is maintained here for Paper 26 compa
 
 ## Compatibility
 
-- Build JDK: installed Oracle JDK 25 for Gradle and compilation
-- Java bytecode target: 25; automated tests and maintained test server: installed Oracle JDK 27
-- Paper API target: 26.3
-- Compiled Paper API: `io.papermc.paper:paper-api:26.3.build.263-stable`
-- PlotSquared API target: `com.intellectualsites.plotsquared:plotsquared-core:7.6.0`
-- Release: `2.0.4` build `034`
-- Required plugins: BlueMap and PlotSquared
-- Soft dependency: Multiverse-Core
+- Release: `2.0.5` build `038`
+- Paper 26.4.1 build 91 BETA with `io.papermc.paper:paper-api:26.4.1.build.91-beta`
+- Compatibility runtime on Paper 26.4.1 build 90 BETA
+- Installed Oracle JDK 25 for Gradle and Java 25 bytecode, Oracle JDK 27 for tests and Paper
+- Required BlueMap 5.31 and patched PlotSquared 7.6.1 Premium PR4993 with EngineHub WorldEdit
+- Optional Multiverse-Core 5.9.0 for world loading
 
-PlotMarkers targets Paper 26.3 build 263 STABLE while retaining Java 25 bytecode. The stable build is pinned for reproducible development and testing; see the [verification record](docs/releases/2.0.4-build-034-paper-26.3-stable.md) for runtime results and remaining manual checks.
+See [runtime pins and verification](docs/releases/2.0.5-build-038-paper-26.4.1-beta.md),
+[26.4 history](docs/releases/2.0.4-build-036-paper-26.4-alpha.md) and
+[26.3 history](docs/releases/2.0.4-build-035-paper-26.3-stable.md).
 
 ## Documentation
 
+- [Changelog](CHANGELOG.md)
 - [Player guide](docs/player-guide.md)
 - [Commands](docs/commands.md)
 - [Configuration](docs/configuration.md)
@@ -40,7 +41,11 @@ PlotMarkers targets Paper 26.3 build 263 STABLE while retaining Java 25 bytecode
 
 ## Build
 
-With Oracle JDK 25 and Oracle JDK 27 installed, run the canonical local rebuild:
+Before **every plugin compile**, set `releaseBuild` in `gradle.properties` to the
+next unused number above every known build, including failed attempts. This
+also applies to fixes and deliberate recompiles. Never reuse numbers or rename
+an old JAR. Testing an existing artifact consumes no number. Follow the
+[build checks](docs/testing.md#build-number-and-dependency-verification), then run
 
 ```bash
 ./scripts/rebuild.sh
@@ -64,29 +69,25 @@ override restrictions.
 The shaded plugin jar is written to:
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.4-034-j25-26.3.jar
+build/libs/1MB-PlotMarkers-v2.0.5-038-j25-26.4.1.jar
 ```
 
-Release version, build number, Java target, Paper target, API build, stable channel, server checksum, and artifact naming are defined in `gradle.properties`. The `check` task fails when generated metadata or documentation drifts from those values. The test launcher uses the same pins and verifies the server JAR before startup.
+Release version, build number, Java target, Paper target, API build, channel,
+server checksum, and artifact naming are defined in `gradle.properties`. The
+`check` task fails when generated metadata or documentation drifts from those
+values. The test launcher uses the same pins and verifies the server JAR before
+startup.
 
-The rebuild includes four toolchain regression tests and bytecode verification.
-Increment `releaseBuild` for a new release build; keep the same number when repeating verification of that build.
-
-See [build and runtime verification](docs/testing.md) for the Java 27 smoke-test procedure and results. The Paper 26.2 rollback snapshot is tagged `v2.0.3-paper-26.2`.
-
-Gradle also creates a thin jar with the `thin` classifier; install the unclassified shaded jar on the server.
+The canonical build uses strict SHA-256 dependency verification, treats compiler
+deprecation warnings as errors, runs the test suite and inspects both JARs.
+Only install the unclassified shaded JAR. See [testing](docs/testing.md) for
+the macOS integration tests.
 
 ## Installation
 
-The former shared test server no longer exists. See the current
-[deployment guidance](docs/installation.md#deployment-target) before choosing a destination.
-
-1. Stop the server.
-2. Install BlueMap, PlotSquared, and the WorldEdit provider required by PlotSquared.
-3. Put `1MB-PlotMarkers-v2.0.4-034-j25-26.3.jar` in the server `plugins/` folder.
-4. Start the server once so PlotMarkers can detect PlotSquared plot worlds and generate `plugins/PlotMarkers/config.yml`.
-5. Configure BlueMap maps and any per-world PlotMarkers settings.
-6. Restart the server so markers are rebuilt with the final configuration.
+Follow the [deployment and rollback instructions](docs/installation.md#deployment-target)
+after authorization. Use one standalone PlotMarkers JAR, keep the plugin data
+directory and verify the provider builds before startup.
 
 ## Persistent Data
 

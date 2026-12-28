@@ -16,334 +16,58 @@
 
 package com.bobcat00.plotmarkers;
 
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.GregorianCalendar;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.regex.Pattern;
 
-import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
-import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerQuitEvent;
-
-import com.google.common.eventbus.Subscribe;
-import com.plotsquared.core.events.PlotClaimedNotifyEvent;
-import com.plotsquared.core.events.PlotDeleteEvent;
-import com.plotsquared.core.events.post.PostPlotChangeOwnerEvent;
-import com.plotsquared.core.events.post.PostPlotDeleteEvent;
-import com.plotsquared.core.location.Location;
-import com.plotsquared.core.player.PlotPlayer;
-import com.plotsquared.core.plot.Plot;
-import com.plotsquared.core.plot.PlotId;
-
-import de.bluecolored.bluemap.api.BlueMapAPI;
-import de.bluecolored.bluemap.api.BlueMapMap;
-import de.bluecolored.bluemap.api.BlueMapWorld;
-import de.bluecolored.bluemap.api.markers.MarkerSet;
+import de.bluecolored.bluemap.api.AssetStorage;
 import de.bluecolored.bluemap.api.markers.POIMarker;
 
-public final class PoiMarkers implements Listener
+final class PoiMarkers
 {
-    private final PlotMarkers plugin;
-    private volatile MarkerState state;
+    private static final Pattern IMAGE = Pattern.compile("(?i)[\\p{L}\\p{N}_ .+@-]+\\.(?:png|jpe?g|gif|webp|svg|ico|avif)");
 
-    private record MarkerState(BlueMapAPI api, Map<String, MarkerSet> markerSets) {}
-    
-    // Maximum runtime of task creating/updating markers
-    final long maxTaskTime = 10; // msec
-    
-    // Map to handle passing data between events
-    private Map<String, List<PlotId>> pendingDelete = Collections.synchronizedMap(new HashMap<String, List<PlotId>>());
-    
-    // -------------------------------------------------------------------------
-    
-    public PoiMarkers(PlotMarkers plugin, BlueMapAPI bmAPI, ConcurrentHashMap<String, MarkerSet> markerSets)
-    {
-        this.plugin = plugin;
-        rebuild(bmAPI, markerSets);
-        plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        plugin.psAPI.registerListener(this);
-    }
+    private PoiMarkers() {}
 
-    void rebuild(BlueMapAPI api, Map<String, MarkerSet> markerSets)
+    static POIMarker create(MarkerData data, Config.WorldSettings settings, String iconUrl)
     {
-        MarkerState generation = new MarkerState(api, Map.copyOf(markerSets));
-        state = generation;
-        
-        // Get all the PlotSquared plots
-        final Set<Plot> plots = plugin.psAPI.getAllPlots();
-        final Iterator<Plot> plotIterator = plots.iterator();
-        
-        // Break this up into pieces
-        Bukkit.getScheduler().runTaskTimer(plugin, task ->
-        {
-            if (state != generation)
-            {
-                task.cancel();
-                return;
-            }
-            long startTime = System.currentTimeMillis();
-            
-            // Create a marker for each plot
-            while (plotIterator.hasNext())
-            {
-                createMarker(plotIterator.next());
-                if (System.currentTimeMillis() - startTime > maxTaskTime)
-                {
-                    return;
-                }
-            }
-            
-            // All done
-            task.cancel();
-            
-            generation.markerSets().forEach((worldName, markerSet) ->
-            {
-                int numMarkers = markerSet.getMarkers().size();
-                plugin.getLogger().info("Created " + numMarkers + " POI marker" + (numMarkers == 1 ? " for " : "s for ") + worldName + ".");
-            });
-        }, 0L, 1L); // delay 0, period 1
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Handle /plot claim and /plot auto
-    
-    @Subscribe
-    public void onPlotClaimNotify(PlotClaimedNotifyEvent e)
-    {
-        createMarker(e.getPlot());
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Handle /plot setowner
-    
-    @Subscribe
-    public void onPlotChangeOwner(PostPlotChangeOwnerEvent e)
-    {
-        createMarker(e.getPlot());
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Handle /plot delete
-    
-    @Subscribe
-    public void onPlotDelete(PlotDeleteEvent e)
-    {
-        // Add connected plots to pending delete list
-        Plot basePlot = e.getPlot().getBasePlot(false);
-        pendingDelete.put(e.getPlot().getWorldName() + ";" + e.getPlot().getId().getX() + ";" + e.getPlot().getId().getY(),
-                          basePlot.getConnectedPlots().stream().map(plot -> plot.getId()).toList());
-    }
-    
-    @Subscribe
-    public void onPostPlotDelete(PostPlotDeleteEvent e)
-    {
-        // Remove markers for all plots in the list
-        
-        Plot basePlot = e.getPlot();
-        String worldName = basePlot.getWorldName();
-        List<PlotId> plotIds = pendingDelete.get(worldName + ";" + basePlot.getId().getX() + ";" + basePlot.getId().getY());
-        if (plotIds != null)
-        {
-            for (PlotId plotId : plotIds)
-            {
-                Plot plot = Plot.getPlotFromString(null, worldName + ";" + plotId.getX() + ";" + plotId.getY(), false);
-                if (plot != null)
-                {
-                    removeMarker(plot);
-                }
-                else
-                {
-                    plugin.getLogger().warning("No plot found for pending delete " + worldName + ";" + basePlot.getId().getX() + ";" + basePlot.getId().getY());
-                }
-            }
-            pendingDelete.remove(worldName + ";" + basePlot.getId().getX() + ";" + basePlot.getId().getY());
-        }
-        else
-        {
-            plugin.getLogger().warning("No pending delete found for " + worldName + ";" + basePlot.getId().getX() + ";" + basePlot.getId().getY());
-        }
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Player quit or was kicked
-    
-    @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent event)
-    {
-        // Update all this player's markers
-        Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
-        PlotPlayer<?> plotPlayer = plugin.psAPI.wrapPlayer(uuid);
-        final Set<Plot> plots = plotPlayer.getPlots();
-        final Iterator<Plot> plotIterator = plots.iterator();
-        
-        // Give the player time to logout and update in pieces
-        Bukkit.getScheduler().runTaskTimer(plugin, task ->
-        {
-            long startTime = System.currentTimeMillis();
-            
-            while (plotIterator.hasNext())
-            {
-                createMarker(plotIterator.next());
-                if (System.currentTimeMillis() - startTime > maxTaskTime)
-                {
-                    return;
-                }
-            }
-            
-            // All done
-            task.cancel();
-            
-        }, 4L, 1L); // Delay 4 ticks, period 1 tick
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Create a marker. This will overwrite any existing marker.
-    
-    private void createMarker(Plot plot)
-    {
-        MarkerState generation = state;
-        String worldName = plot.getWorldName();
-        MarkerSet markerSet = generation.markerSets().get(worldName);
-        if (markerSet == null)
-        {
-            return;
-        }
-        
-        // Calculate position and ID
-        
-        Location top = plot.getTopAbs();
-        Location bottom = plot.getBottomAbs();
-        double x = (top.getX() + bottom.getX()) / 2.0;
-        double y = 0.0;
-        Integer configY = plugin.config.getY(worldName);
-        if (configY == null)
-        {
-            // Use plot heights
-            y = (top.getY() + bottom.getY()) / 2.0;
-        }
-        else
-        {
-            // Use value from config
-            y = configY;
-        }
-        double z = (top.getZ() + bottom.getZ()) / 2.0;
-        
-        PlotId plotId = plot.getId();
-        int idX = plotId.getX();
-        int idZ = plotId.getY();
-        
-        // Get owner info
-        
-        String playerName = "Unowned";
-        String firstPlayed = "Unknown";
-        String lastPlayed = "Unknown";
-        UUID owner = plot.getOwnerAbs();
-        if (owner != null)
-        {
-            OfflinePlayer player = Bukkit.getOfflinePlayer(owner);
-            playerName = player.getName();
-            if (playerName == null)
-            {
-                // No player name, use UUID instead
-                playerName = owner.toString();
-            }
-            
-            Calendar firstPlayedDate = new GregorianCalendar();
-            firstPlayedDate.setTimeInMillis(player.getFirstPlayed());
-            SimpleDateFormat format = new SimpleDateFormat(plugin.config.getDateFormat());
-            firstPlayed = format.format(firstPlayedDate.getTime());
-    
-            Calendar lastPlayedDate = new GregorianCalendar();
-            long lastPlayedMillis = player.getLastSeen();
-            if (lastPlayedMillis == 0)
-            {
-                // New player, use first played date as last played date
-                lastPlayedDate = firstPlayedDate;
-            }
-            else
-            {
-                lastPlayedDate.setTimeInMillis(lastPlayedMillis);
-            }
-            lastPlayed = format.format(lastPlayedDate.getTime());
-        }
-        
         POIMarker marker = POIMarker.builder()
-                                    .position((x+0.5), y, (z+0.5))
-                                    .label(playerName)
-                                    .detail(playerName + "<br>" +
-                                            idX + ";" + idZ + "<br>" +
-                                            firstPlayed + "<br>" +
-                                            lastPlayed)
-                                    .build();
-        
-        if (!plugin.config.getCustomIcon(worldName).isEmpty())
+                .position(data.centerX(), data.y(), data.centerZ())
+                .label(data.owner().label())
+                .detail(data.detail())
+                .build();
+        if (iconUrl != null)
         {
-            // Set icon to be used
-            BlueMapAPI bmAPI = generation.api();
-            BlueMapMap map = null;
-            BlueMapWorld world = bmAPI.getWorld(worldName).orElse(null);
-            if (world != null && !world.getMaps().isEmpty())
-            {
-                // Just grab any old map in the Collection because they should all have the same icon saved
-                map = world.getMaps().iterator().next();
-            }
-            if (map == null)
-            {
-                String configuredMapId = plugin.config.getBlueMapMapId(worldName);
-                if (!configuredMapId.isEmpty())
-                {
-                    map = bmAPI.getMap(configuredMapId).orElse(null);
-                }
-            }
-            if (map == null)
-            {
-                map = bmAPI.getMap(worldName).orElse(null);
-            }
-            if (map != null)
-            {
-                String iconUrl = map.getAssetStorage().getAssetUrl(plugin.config.getCustomIcon(worldName));
-                marker.setIcon(iconUrl, plugin.config.getCustomIconAnchorX(worldName), plugin.config.getCustomIconAnchorY(worldName));
-            }
+            marker.setIcon(iconUrl, settings.anchorX(), settings.anchorY());
         }
-        
-        markerSet.put(worldName + x + z, marker);
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Remove a marker
-    
-    private void removeMarker(Plot plot)
-    {
-        String worldName = plot.getWorldName();
-        MarkerSet markerSet = state.markerSets().get(worldName);
-        if (markerSet == null)
-        {
-            return;
-        }
-        Location top = plot.getTopAbs();
-        Location bottom = plot.getBottomAbs();
-        double x = (top.getX() + bottom.getX()) / 2.0;
-        double z = (top.getZ() + bottom.getZ()) / 2.0;
-        
-        markerSet.remove(worldName + x + z);
+        return marker;
     }
 
+    // Read a local image completely before opening the public asset for writing.
+    static String copyIcon(Path folder, String icon, AssetStorage assets) throws IOException
+    {
+        if (!IMAGE.matcher(icon).matches())
+        {
+            throw new IOException("Expected an image filename in the PlotMarkers folder");
+        }
+        Path file = folder.resolve(icon);
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+        {
+            throw new IOException("Missing image or symbolic link");
+        }
+        byte[] image;
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS))
+        {
+            image = input.readAllBytes();
+        }
+        if (image.length == 0) throw new IOException("Empty image");
+        try (OutputStream output = assets.writeAsset(icon))
+        {
+            output.write(image);
+        }
+        return assets.getAssetUrl(icon);
+    }
 }
