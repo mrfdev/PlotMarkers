@@ -44,6 +44,19 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
     static Config load(Path folder, Set<String> detected, Consumer<String> warning)
             throws IOException, InvalidConfigurationException
     {
+        return read(folder, detected, warning, true);
+    }
+
+    /** Preview the same effective settings without creating the folder or saving missing defaults. */
+    static Config inspect(Path folder, Set<String> detected, Consumer<String> warning)
+            throws IOException, InvalidConfigurationException
+    {
+        return read(folder, detected, warning, false);
+    }
+
+    private static Config read(Path folder, Set<String> detected, Consumer<String> warning, boolean saveDefaults)
+            throws IOException, InvalidConfigurationException
+    {
         Path file = folder.resolve("config.yml");
         YamlConfiguration yaml = new YamlConfiguration();
         // Dots in a world name are literal keys, not sub-sections.
@@ -56,7 +69,7 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
         {
             yaml.setComments("date-format", List.of("Java SimpleDateFormat for marker dates, e.g. MM/dd/yy or dd/MM/yy."));
         }
-        String pattern = yaml.getString("date-format", "");
+        String pattern = yaml.getObject("date-format", String.class, "");
         try
         {
             if (pattern.isBlank()) throw new IllegalArgumentException();
@@ -91,7 +104,7 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
                 if (first)
                 {
                     world.setComments("override-y", List.of("Use y above the plot surface, or set false for average height."));
-                    world.setComments("bluemap-map-id", List.of("Optional BlueMap map config name without .conf."));
+                    world.setComments("bluemap-map-id", List.of("Optional map ID reported by BlueMap on startup, e.g. pm_alias for pm-alias.conf."));
                     world.setComments("custom-icon", List.of("Image in the plugin folder. Anchors are pixel offsets."));
                     world.setComments("fill-color", List.of("Use '#rrggbb' colors and opacity between 0.0 and 1.0."));
                     first = false;
@@ -100,23 +113,26 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
             for (String name : worlds.getKeys(false))
             {
                 ConfigurationSection world = section(worlds, name);
-                int width = world.getInt("line-width", 5);
-                if (width < 0 || (world.isSet("line-width") && !world.isInt("line-width")))
+                boolean override = scalar(world, "override-y", Boolean.class, true, warning);
+                int height = scalar(world, "y", Integer.class, 63, warning);
+                int width = scalar(world, "line-width", Integer.class, 5, warning);
+                if (width < 0)
                 {
                     warning.accept("Invalid line-width for " + name + ". Using 5.");
                     width = 5;
                 }
-                settings.put(name, new WorldSettings(
-                        world.getBoolean("override-y", true) ? world.getInt("y", 63) : null,
-                        world.getString("bluemap-map-id", ""), world.getString("custom-icon", ""),
-                        world.getInt("custom-icon-anchor-x", 0), world.getInt("custom-icon-anchor-y", 0),
+                settings.put(name, new WorldSettings(override ? height : null,
+                        scalar(world, "bluemap-map-id", String.class, "", warning),
+                        scalar(world, "custom-icon", String.class, "", warning),
+                        scalar(world, "custom-icon-anchor-x", Integer.class, 0, warning),
+                        scalar(world, "custom-icon-anchor-y", Integer.class, 0, warning),
                         color(world, "fill-color", warning), opacity(world, "fill-opacity", 0.1, warning),
                         color(world, "line-color", warning), opacity(world, "line-opacity", 1.0, warning), width));
             }
         }
 
         // Do not truncate a malformed document or replace a concurrent operator edit.
-        if (changed)
+        if (saveDefaults && changed)
         {
             Files.createDirectories(folder);
             Path temporary = Files.createTempFile(folder, "config-", ".tmp");
@@ -152,6 +168,17 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
         if (section.isSet(key)) return false;
         section.set(key, value);
         return true;
+    }
+
+    private static <T> T scalar(ConfigurationSection section, String key, Class<T> type,
+                                T fallback, Consumer<String> warning)
+    {
+        if (!section.isSet(key)) return fallback;
+        T value = section.getObject(key, type);
+        if (value != null) return value;
+        warning.accept("Invalid " + key + " for " + section.getName()
+                + ". Using " + (fallback.equals("") ? "an empty value" : fallback) + ".");
+        return fallback;
     }
 
     private static int color(ConfigurationSection section, String key, Consumer<String> warning)

@@ -15,6 +15,22 @@
 - Multiverse-Core 5.9.0 is optional. The plot world must be loaded.
   Keep any bundled PlotMarkers module in another plugin disabled.
 
+## First install
+
+1. Confirm PlotSquared has loaded the plot world and BlueMap shows its terrain.
+   For an existing installation, follow the [upgrade steps](#deployment-target).
+2. With authorization and a backup, stop Paper cleanly and place the verified
+   shaded JAR in `plugins/`. Leave the `-thin.jar` out.
+3. Start Paper. PlotMarkers waits 40 ticks before preparing
+   `plugins/PlotMarkers/config.yml` and building the layers. Check
+   [marker status](commands.md#reading-status) with `/plotmarkers status`.
+4. As an admin, run `/plotmarkers check`. If a world needs an explicit map ID,
+   follow the [configuration example](configuration.md#example), check again
+   and apply the change with `/plotmarkers reload`.
+5. On BlueMap, select the plot world and enable **Plots** and **Shapes**.
+   Two adjacent plots merged together should show two pins and one outline.
+   A world with no claims can show zero of each.
+
 ## Build from source
 
 Follow [build numbering and verification](testing.md#build-number-and-dependency-verification)
@@ -24,13 +40,13 @@ validated on each invocation. Rechecking an existing JAR does not require
 a build. Use only this shaded artifact.
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.5-038-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar
 ```
 
 ## Deployment target
 
 Deployment and live server operations require separate explicit authorization.
-Review the [release record](releases/2.0.5-build-038-paper-26.4.1-beta.md)
+Review the [release record](releases/2.0.6-build-039-paper-26.4.1-beta.md)
 for exact checksums and test limitations. This is a plugin-only update.
 Do not upgrade Paper, replace providers, regenerate terrain or reimport existing
 worlds as part of this procedure.

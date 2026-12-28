@@ -90,7 +90,7 @@ migration, bad settings, icon failures, grouping, holes, marker identity,
 ownership and reconciliation. Results are in `build/test-results/test/`
 and `build/reports/tests/test/`.
 
-Only use `build/libs/1MB-PlotMarkers-v2.0.5-038-j25-26.4.1.jar` at runtime.
+Only use `build/libs/1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar` at runtime.
 The thin variant omits the relocated BMUtils and bStats libraries.
 Use `./gradlew --no-daemon --offline docsCheck verifyReleaseDependencies`
 for documentation and dependency checks without compiling. The full build
@@ -104,8 +104,8 @@ and check the supplied checksum file without regenerating it.
 
 ```sh
 cd build/libs
-shasum -a 256 -c 1MB-PlotMarkers-v2.0.5-038-j25-26.4.1.jar.sha256
-unzip -p 1MB-PlotMarkers-v2.0.5-038-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
+shasum -a 256 -c 1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar.sha256
+unzip -p 1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
 ```
 
 ## Isolated populated fixture
@@ -130,7 +130,7 @@ Pass `--baseline` with a private prior run's `markers.json` to compare complete
 content independent of internal keys, polygon order and epoch placeholders.
 For fresh retries use `--suffix` when preparing and pass the new directory as
 the first smoke-test argument. Each fixture has a unique name under
-`servers/Paper-26.4.1-beta-038-<build>-<mode>`. The populated 90/91 port ranges
+`servers/Paper-26.4.1-beta-039-<build>-<mode>`. The populated 90/91 port ranges
 are 28800–28803 and 28820–28823 for game, disabled query, disabled RCON and
 BlueMap, respectively. Add 4 for the local world loader without Multiverse,
 8 for synthetic gameplay, or 12 for map plugin coexistence. The launcher
@@ -151,11 +151,11 @@ Repeat the alternate loader commands for #90 with `PAPER90`. The
 `--map-options` check adds a temporary second map definition, verifies
 custom height, line and fill styles, anchors and map-specific icon bytes,
 tests an unknown map ID and restores the original settings.
-Keep evidence under ignored `servers/verification-038/`. For a manual console
+Keep evidence under ignored `servers/verification-039/`. For a manual console
 use `./scripts/start-test-server.sh` on a prepared #91 fixture only, or pass
 a verified fixture path. Exit with `stop`.
 
-See the [current release evidence](releases/2.0.5-build-038-paper-26.4.1-beta.md)
+See the [current release evidence](releases/2.0.6-build-039-paper-26.4.1-beta.md)
 and [previous 26.4 record](releases/2.0.4-build-036-paper-26.4-alpha.md).
 
 ## Coexistence and synthetic gameplay
@@ -204,7 +204,7 @@ empty result after a reload and in the stopped SQLite database. Use
 full two-player scenario deletes from the base on both Paper builds.
 The gameplay client supports only
 these two fixed loopback ports and the 26.4.1 test protocol. It does not need
-player credentials. Check the [release record](releases/2.0.5-build-038-paper-26.4.1-beta.md)
+player credentials. Check the [release record](releases/2.0.6-build-039-paper-26.4.1-beta.md)
 for executed coverage and limitations.
 
 ## Build 033 toolchain verification, 2026-10-25

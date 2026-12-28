@@ -31,6 +31,25 @@ public class ConfigTest
     }
 
     @Test
+    public void inspectionPreviewsDefaultsWithoutCreatingOrUpdatingFiles() throws Exception
+    {
+        Set<String> worlds = Set.of("builders");
+        Path fresh = folder().resolve("fresh");
+        Config preview = Config.inspect(fresh, worlds, message -> fail(message));
+        assertEquals(Integer.valueOf(63), preview.worlds().get("builders").y());
+        assertTrue(Files.notExists(fresh));
+
+        Path file = folder().resolve("config.yml");
+        String partial = "# Keep my formatting\nworlds:\n  builders:\n    y: 82\n";
+        Files.writeString(file, partial);
+        Config candidate = Config.inspect(folder(), worlds, message -> fail(message));
+        assertEquals(partial, Files.readString(file));
+        assertEquals(Integer.valueOf(82), candidate.worlds().get("builders").y());
+        assertEquals(candidate, load(worlds));
+        assertTrue(Files.readString(file).contains("bluemap-map-id"));
+    }
+
+    @Test
     public void startupWithoutPlotsAndLaterWorldDiscoveryAreIdempotent() throws Exception
     {
         assertEquals(Config.EMPTY, load(Set.of()));
@@ -111,12 +130,49 @@ public class ConfigTest
     }
 
     @Test
+    public void inspectionNamesMistypedSettingsAndUsesSafeDefaults() throws Exception
+    {
+        String original = """
+                date-format: 42
+                worlds:
+                  builders:
+                    override-y: "false"
+                    y: 80.5
+                    bluemap-map-id: [plots]
+                    custom-icon: false
+                    custom-icon-anchor-x: "4"
+                    custom-icon-anchor-y: 4294967297
+                """;
+        Path file = folder().resolve("config.yml");
+        Files.writeString(file, original);
+        List<String> warnings = new ArrayList<>();
+        Config config = Config.inspect(folder(), Set.of("builders"), warnings::add);
+        var world = config.worlds().get("builders");
+        assertEquals("MM/dd/yy", config.dateFormat());
+        assertEquals(Integer.valueOf(63), world.y());
+        assertEquals("", world.mapId());
+        assertEquals("", world.icon());
+        assertEquals(0, world.anchorX());
+        assertEquals(0, world.anchorY());
+        assertEquals(7, warnings.size());
+        assertTrue(warnings.stream().anyMatch(message -> message.contains("date-format")));
+        for (String key : List.of("override-y", "y", "bluemap-map-id", "custom-icon",
+                                  "custom-icon-anchor-x", "custom-icon-anchor-y"))
+        {
+            assertTrue(key, warnings.stream().anyMatch(message -> message.contains(" " + key + " for builders")));
+        }
+        assertEquals(original, Files.readString(file));
+    }
+
+    @Test
     public void invalidYamlAndNonMappingSectionsStayUntouched() throws Exception
     {
         Path file = folder().resolve("config.yml");
         for (String invalid : List.of("worlds: [", "worlds: true", "worlds:\n  builders: 12\n"))
         {
             Files.writeString(file, invalid);
+            assertThrows(InvalidConfigurationException.class,
+                    () -> Config.inspect(folder(), Set.of("builders"), message -> fail(message)));
             assertThrows(InvalidConfigurationException.class, () -> load(Set.of("builders")));
             assertEquals(invalid, Files.readString(file));
         }

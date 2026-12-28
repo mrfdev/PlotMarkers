@@ -43,15 +43,18 @@ final class MarkerUpdates
     private final Map<String, List<MapLayers>> maps;
     private final MarkerIndex index = new MarkerIndex();
     private final Map<UUID, Owner> owners = new HashMap<>();
+    private final OwnerNames names;
     private final SimpleDateFormat dates;
     private Iterator<Plot> initial;
 
-    MarkerUpdates(PlotAreaManager areas, Logger logger, Config config, Map<String, List<MapLayers>> maps)
+    MarkerUpdates(PlotAreaManager areas, Logger logger, Config config, Map<String, List<MapLayers>> maps,
+                  OwnerNames names)
     {
         this.areas = areas;
         this.logger = logger;
         this.config = config;
         this.maps = maps;
+        this.names = names;
         dates = new SimpleDateFormat(config.dateFormat());
         initial = Arrays.stream(areas.getAllPlotAreas())
                 .filter(area -> maps.containsKey(area.getWorldName()))
@@ -191,7 +194,7 @@ final class MarkerUpdates
         double y = settings.y() == null ? ((double) top.getY() + bottom.getY()) / 2 : settings.y();
         Owner owner = owners.computeIfAbsent(plot.getOwnerAbs(), uuid -> {
             OfflinePlayer player = Bukkit.getOfflinePlayer(uuid);
-            return Owner.of(uuid, player.getName(), player.getFirstPlayed(), player.getLastSeen(), dates);
+            return Owner.of(uuid, names.resolve(uuid, player.getName()), player.getFirstPlayed(), player.getLastSeen(), dates);
         });
         return new MarkerData(key(plot), ((double) top.getX() + bottom.getX() + 1) / 2,
                 y, ((double) top.getZ() + bottom.getZ() + 1) / 2, owner);
@@ -211,6 +214,16 @@ final class MarkerUpdates
         double depth = (double) top.getZ() - bottom.getZ() + 1;
         return new ShapeMarkers.Grid(width, depth, bottom.getX() - (plot.getId().getX() - 1.0) * width,
                 bottom.getZ() - (plot.getId().getY() - 1.0) * depth);
+    }
+
+    boolean ready()
+    {
+        return initial == null;
+    }
+
+    int pendingCount()
+    {
+        return index.pendingCount();
     }
 
     void detach()

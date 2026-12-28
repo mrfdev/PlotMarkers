@@ -16,7 +16,6 @@
 
 package com.bobcat00.plotmarkers;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,14 +26,14 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
-import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
@@ -43,6 +42,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.scheduler.BukkitScheduler;
 
+import com.bobcat00.plotmarkers.MarkerPlan.Mode;
 import com.google.common.eventbus.Subscribe;
 import com.plotsquared.core.PlotSquared;
 import com.plotsquared.core.events.PlotClaimedNotifyEvent;
@@ -56,18 +56,17 @@ import com.plotsquared.core.events.post.PostPlotUnlinkEvent;
 import com.plotsquared.core.plot.PlotArea;
 
 import de.bluecolored.bluemap.api.BlueMapAPI;
-import de.bluecolored.bluemap.api.BlueMapMap;
 
 public final class Listeners implements Listener
 {
     private static final int STARTUP_DELAY_TICKS = 40;
 
-    private record Target(String world, BlueMapMap map, String iconUrl) {}
-    private record Prepared(Config config, List<Target> targets) {}
+    private record Generation(MarkerPlan plan, Map<String, MapLayers> layers, MarkerUpdates updates) {}
 
     private final PlotMarkers plugin;
     private final PlotSquared plots;
     private final Path folder;
+    private final Path plotFolder;
     private final Logger logger;
     private final BukkitScheduler scheduler;
     private final ExecutorService files = Executors.newSingleThreadExecutor(
@@ -78,14 +77,21 @@ public final class Listeners implements Listener
     private volatile boolean closed;
     private long generation = -1;
     private int delay;
-    private CompletableFuture<Prepared> loading;
-    private MarkerUpdates active;
+    private CompletableFuture<MarkerPlan> loading;
+    private Generation active;
+    private Generation staged;
+    private Mode mode;
+    private CommandSender requester;
+    private long started, duration;
+    private String failure;
+    private String lastRejected;
 
     Listeners(PlotMarkers plugin, PlotSquared plots)
     {
         this.plugin = plugin;
         this.plots = plots;
         folder = plugin.getDataFolder().toPath();
+        plotFolder = plugin.getServer().getPluginManager().getPlugin("PlotSquared").getDataFolder().toPath();
         logger = plugin.getLogger();
         scheduler = plugin.getServer().getScheduler();
     }
@@ -107,8 +113,60 @@ public final class Listeners implements Listener
         scheduler.cancelTasks(plugin);
         HandlerList.unregisterAll(this);
         files.shutdownNow();
-        if (active != null) active.detach();
+        if (active != null) active.updates().detach();
         plots.getEventDispatcher().unregisterListener(this);
+    }
+
+    void request(CommandSender sender, Mode operation)
+    {
+        if (closed || generation != revision.get() || delay > 0 || mode != null)
+        {
+            sender.sendMessage("A PlotMarkers operation is already in progress. Try again shortly.");
+            return;
+        }
+        begin(operation, sender);
+    }
+
+    private Set<String> worlds()
+    {
+        Set<String> worlds = new TreeSet<>();
+        for (PlotArea area : plots.getPlotAreaManager().getAllPlotAreas()) worlds.add(area.getWorldName());
+        return worlds;
+    }
+
+    private void begin(Mode operation, CommandSender sender)
+    {
+        mode = operation;
+        requester = sender;
+        started = System.nanoTime();
+        long token = generation;
+        var detected = worlds();
+        var api = BlueMapAPI.getInstance().orElse(null);
+        Config previous = plugin.config;
+        loading = CompletableFuture.supplyAsync(() -> MarkerPlan.prepare(operation, folder, plotFolder,
+                detected, api, previous, () -> revision.get() == token, logger::warning), files);
+    }
+
+    private boolean authorized()
+    {
+        return requester == null || (!(requester instanceof Player player) || player.isOnline())
+                && requester.hasPermission(PlotMarkersCommand.ADMIN);
+    }
+
+    private void finish(String message)
+    {
+        if (requester != null && authorized()) requester.sendMessage(message);
+        loading = null;
+        staged = null;
+        mode = null;
+        requester = null;
+    }
+
+    private void reject(String reason)
+    {
+        if (mode == Mode.START) failure = reason;
+        if (mode == Mode.RELOAD) lastRejected = reason;
+        finish((mode == Mode.CHECK ? "Check failed: " : "Reload failed: ") + reason);
     }
 
     private void tick()
@@ -117,107 +175,145 @@ public final class Listeners implements Listener
         if (generation != current)
         {
             generation = current;
-            if (active != null) active.detach();
+            finish("BlueMap changed. Try again after marker setup.");
+            if (active != null) active.updates().detach();
             active = null;
-            loading = null;
             delay = STARTUP_DELAY_TICKS;
         }
-        if (delay > 0 && --delay == 0)
+        if (delay > 0 && --delay == 0) begin(Mode.START, null);
+        if (active != null) active.updates().tick();
+        if (mode == null || revision.get() != current) return;
+        if (!authorized())
         {
-            Set<String> worlds = new TreeSet<>();
-            for (PlotArea area : plots.getPlotAreaManager().getAllPlotAreas()) worlds.add(area.getWorldName());
-            BlueMapAPI api = BlueMapAPI.getInstance().orElse(null);
-            loading = CompletableFuture.supplyAsync(() -> prepare(current, worlds, api), files);
+            finish("");
+            return;
         }
-        if (loading != null && loading.isDone())
-        {
-            CompletableFuture<Prepared> ready = loading;
-            loading = null;
-            try
-            {
-                Prepared result = ready.join(); // isDone above, never wait on file I/O
-                if (revision.get() == current) install(result);
-            }
-            catch (CompletionException ex)
-            {
-                // YAML exceptions may include file contents. Keep those out of the server log.
-                logger.warning("Cannot prepare PlotMarkers configuration or assets ("
-                        + ex.getCause().getClass().getSimpleName() + "). Check config.yml and reload BlueMap.");
-            }
-        }
-        if (active != null && revision.get() == current) active.tick();
-    }
-
-    private Prepared prepare(long current, Set<String> worlds, BlueMapAPI api)
-    {
-        Config config;
         try
         {
-            config = Config.load(folder, worlds, logger::warning);
-        }
-        catch (IOException | InvalidConfigurationException ex)
-        {
-            throw new CompletionException(ex);
-        }
-
-        List<Target> targets = new ArrayList<>();
-        if (api == null) return new Prepared(config, targets);
-        if (config.worlds().isEmpty())
-        {
-            logger.warning("No PlotSquared worlds are configured for PlotMarkers yet.");
-            logger.warning("Create or load a PlotSquared world, then restart the server to generate world settings.");
-        }
-        for (var entry : config.worlds().entrySet())
-        {
-            String name = entry.getKey();
-            Config.WorldSettings settings = entry.getValue();
-            Map<String, BlueMapMap> maps = new LinkedHashMap<>();
-            api.getWorld(name).ifPresent(world -> world.getMaps().forEach(map -> maps.put(map.getId(), map)));
-            // A namespaced dimension can share the primary save folder with other worlds.
-            String id = settings.mapId().isEmpty() ? name : settings.mapId();
-            api.getMap(id).or(() -> api.getMap(name)).ifPresent(map -> maps.put(map.getId(), map));
-            if (maps.isEmpty())
+            if (loading != null && loading.isDone())
             {
-                logger.warning("No BlueMap definition for world " + name + ".");
-                logger.warning("Known BlueMap map ids: " + api.getMaps().stream().map(BlueMapMap::getId).sorted().toList());
+                MarkerPlan plan = loading.join(); // isDone above, never wait on file I/O
+                loading = null;
+                if (revision.get() != current) return;
+                stage(plan);
             }
-            for (BlueMapMap map : maps.values())
+            if (staged != null)
             {
-                if (revision.get() != current) return new Prepared(config, List.of());
-                String iconUrl = null;
-                if (!settings.icon().isEmpty())
-                {
-                    try
-                    {
-                        iconUrl = PoiMarkers.copyIcon(folder, settings.icon(), map.getAssetStorage());
-                        logger.info("Icon " + settings.icon() + " copied to " + map.getId() + " asset storage.");
-                    }
-                    catch (IOException | IllegalArgumentException ex)
-                    {
-                        logger.warning("Cannot copy custom icon for " + map.getId() + ". Using BlueMap's default icon.");
-                    }
-                }
-                targets.add(new Target(name, map, iconUrl));
+                staged.updates().tick();
+                if (staged.updates().ready() && revision.get() == current) publish();
             }
         }
-        return new Prepared(config, targets);
+        catch (RuntimeException ex)
+        {
+            // Do not leak YAML contents or player details in diagnostics.
+            String message = "Cannot rebuild markers (" + ex.getClass().getSimpleName() + "). Check config.yml and BlueMap.";
+            logger.warning(message);
+            reject(message);
+        }
     }
 
-    private void install(Prepared prepared)
+    private Map<String, MapLayers> installed()
     {
-        plugin.config = prepared.config();
+        return active == null ? Map.of() : active.layers();
+    }
+
+    private void stage(MarkerPlan plan)
+    {
         Map<String, List<MapLayers>> bindings = new HashMap<>();
-        for (Target target : prepared.targets())
+        Map<String, MapLayers> layers = new LinkedHashMap<>();
+        for (var target : plan.targets())
         {
-            MapLayers layers = MapLayers.attach(target.map().getMarkerSets(), target.iconUrl());
-            if (layers == null)
+            String id = target.map().getId();
+            var sets = target.map().getMarkerSets();
+            MapLayers old = installed().get(id);
+            if (old == null ? sets.containsKey("poimarkers") || sets.containsKey("shapemarkers")
+                    : sets.get("poimarkers") != old.pois() || sets.get("shapemarkers") != old.shapes())
             {
-                logger.warning("Marker set ID already in use on " + target.map().getId() + ". Skipping this map.");
+                plan.problems().add("Marker set ID already in use on " + id + ". Skipping this map.");
                 continue;
             }
-            bindings.computeIfAbsent(target.world(), ignored -> new ArrayList<>()).add(layers);
+            if (mode == Mode.CHECK)
+            {
+                requester.sendMessage(target.mapping());
+                continue;
+            }
+            MapLayers candidate = MapLayers.stage(sets, target.iconUrl());
+            layers.put(id, candidate);
+            bindings.computeIfAbsent(target.world(), ignored -> new ArrayList<>()).add(candidate);
         }
-        active = new MarkerUpdates(plots.getPlotAreaManager(), logger, plugin.config, bindings);
+        if (mode == Mode.START) plan.problems().forEach(logger::warning);
+        else if (!plan.problems().isEmpty())
+        {
+            reject(String.join(" ", plan.problems()));
+            return;
+        }
+        if (mode == Mode.CHECK)
+        {
+            finish("Check passed. No files or layers changed.");
+            return;
+        }
+        if (layers.isEmpty())
+        {
+            reject(plan.problems().isEmpty() ? "No usable maps." : String.join(" ", plan.problems()));
+            return;
+        }
+        staged = new Generation(plan, layers, new MarkerUpdates(plots.getPlotAreaManager(), logger,
+                plan.config(), bindings, plan.names()));
+    }
+
+    private void publish()
+    {
+        if (!authorized() || !MapLayers.publish(staged.layers(), installed()))
+        {
+            logger.warning("Cannot publish markers. Check permissions and marker set ownership.");
+            reject("Check permissions and marker set ownership.");
+            return;
+        }
+        if (active != null) active.updates().detach();
+        active = staged;
+        plugin.config = active.plan().config();
+        duration = (System.nanoTime() - started) / 1_000_000;
+        failure = null;
+        lastRejected = null;
+        finish("Reload complete. Marker layers rebuilt in " + duration + " ms.");
+    }
+
+    void status(CommandSender sender)
+    {
+        boolean admin = sender.hasPermission(PlotMarkersCommand.ADMIN);
+        int maps = 0, pins = 0, outlines = 0;
+        Set<String> detected = new TreeSet<>();
+        if (active != null)
+        {
+            for (var target : active.plan().targets())
+            {
+                MapLayers layers = active.layers().get(target.map().getId());
+                if (layers == null || !layers.installed()) continue;
+                maps++;
+                if (admin) sender.sendMessage(target.mapping());
+                // A world may be visible on multiple maps. Count its plots just once.
+                if (detected.add(target.world()))
+                {
+                    pins += layers.pois().getMarkers().size();
+                    outlines += layers.shapes().getMarkers().size();
+                }
+            }
+        }
+        boolean starting = generation != revision.get() || delay > 0 || mode == Mode.START;
+        String state = starting ? "loading" : maps == 0 ? "failed"
+                : maps < installed().size() || !active.plan().problems().isEmpty() ? "partial" : "ready";
+        sender.sendMessage("Markers: " + state + (mode == Mode.RELOAD ? " (reload in progress)" : ""));
+        sender.sendMessage("Active worlds: " + detected.size() + ", maps: " + maps);
+        sender.sendMessage("Pins: " + pins + ", outlines: " + outlines);
+        if (active != null)
+            sender.sendMessage("Pending: " + active.updates().pendingCount() + ", initial build: " + duration + " ms");
+        if (admin)
+        {
+            if (active != null) active.plan().problems().forEach(sender::sendMessage);
+            if (maps < installed().size()) sender.sendMessage("Marker sets changed. Check for conflicting plugins.");
+            if (failure != null && !starting) sender.sendMessage(failure);
+            if (lastRejected != null) sender.sendMessage("Last reload failed: " + lastRejected);
+        }
     }
 
     @Subscribe public void claimed(PlotClaimedNotifyEvent event) { changed(event); }
@@ -238,7 +334,8 @@ public final class Listeners implements Listener
         try
         {
             scheduler.runTask(plugin, () -> {
-                if (active != null) active.request(key, deletion);
+                if (active != null) active.updates().request(key, deletion);
+                if (staged != null) staged.updates().request(key, deletion);
             });
         }
         catch (IllegalPluginAccessException ex)
@@ -252,7 +349,8 @@ public final class Listeners implements Listener
     {
         UUID uuid = event.getPlayer().getUniqueId();
         scheduler.runTaskLater(plugin, () -> {
-            if (active != null) active.refreshOwner(uuid);
+            if (active != null) active.updates().refreshOwner(uuid);
+            if (staged != null) staged.updates().refreshOwner(uuid);
         }, 4L);
     }
 }

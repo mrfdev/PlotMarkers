@@ -26,6 +26,13 @@ ERROR = re.compile(r" ERROR\]|generated an exception|Error occurred while (?:ena
                    r"NoClassDefFoundError|NoSuchMethodError|UnsupportedClassVersionError|PLOT AREA CANNOT BE NULL")
 
 
+def plot_id(marker):
+    owner, plot, *_ = marker["detail"].split("<br>")
+    assert owner == "Owner: " + marker["label"]
+    assert re.fullmatch(r"Plot: -?\d+;-?\d+", plot)
+    return plot.removeprefix("Plot: ")
+
+
 class Session:
     def __init__(self, work, build, results):
         self.work = work
@@ -162,10 +169,10 @@ class Session:
             if len(pins) != len(owners) or len(shapes) != len(outlines):
                 return None
             for group, expected in ((pins, owners), (shapes, outlines)):
-                actual = {m["detail"].split("<br>")[1]: m["label"] for m in group}
+                actual = {plot_id(m): m["label"] for m in group}
                 if actual != expected:
                     return None
-                if any(m["position"]["y"] != 63 or m["detail"].split("<br>")[0] != m["label"] for m in group):
+                if any(m["position"]["y"] != 63 for m in group):
                     return None
             return data
         return self.wait(read, f"owners, IDs and height for {len(owners)} pins, {len(outlines)} shapes")
@@ -199,13 +206,20 @@ class Session:
                                      ("plotmarkers status", b"Status: enabled"),
                                      ("plotmarkers version", ARTIFACT.encode()),
                                      ("plotmarkers debug", b"26.4.1.build.91-beta"),
-                                     ("plotmarkers:plotmarkers status", b"Status: enabled"),
-                                     ("plotmarkers invalid", b"Usage: /plotmarkers")]:
+                                     ("plotmarkers:plotmarkers status", b"Markers: ready"),
+                                     ("plotmarkers invalid", b"Usage: /plotmarkers [info|version|status|debug]")]:
                 self.send(other, command, message)
+            for command in ("plotmarkers check", "plotmarkers:plotmarkers reload"):
+                self.send(other, command, b"You do not have permission to use this command.")
             other.complete("/plotmarkers ")
-            self.wait(lambda: any(all(word in line for word in (b"info", b"debug", b"version", b"status"))
-                                  for line in other.suggestions), "non-op tab completion")
+            self.wait(lambda: other.suggestions, "non-op tab completion")
+            suggestions = other.suggestions[-1]
+            assert all(word in suggestions for word in (b"info", b"debug", b"version", b"status"))
+            assert b"check" not in suggestions and b"reload" not in suggestions
             self.command("op " + OWNER, "operator")
+            user.complete("/plotmarkers ")
+            self.wait(lambda: any(b"check" in line and b"reload" in line for line in user.suggestions),
+                      "admin tab completion")
             for player in (user, other):
                 self.command("gamemode creative " + player.name)
             self.move(other, 50)
@@ -216,7 +230,11 @@ class Session:
             self.claim(user)
             self.markers(first, first)
             if browser:
+                # Keep both live player name tags away from the popup while retaining online ownership.
+                self.move(user, 360)
+                self.move(other, 360)
                 self.popup()
+                self.move(other, 50)
             # A duplicate claim and a non-owner delete must leave the plot intact.
             self.move(user, 50)
             self.send(other, "plot delete", b"plots.delete")
@@ -291,7 +309,7 @@ class Session:
             while time.monotonic() < end:
                 data = self.layers()
                 if data:
-                    cells = {key: sorted(m["detail"].split("<br>")[1] for m in data[key]["markers"].values())
+                    cells = {key: sorted(plot_id(m) for m in data[key]["markers"].values())
                              for key in ("poimarkers", "shapemarkers")}
                     if cells != previous:
                         print("Post-delete layer cells", cells, flush=True)
@@ -338,10 +356,16 @@ class Session:
                 expected = {"1;1": owner.name}
                 previous = self.markers(expected, expected)
                 def dates(data):
-                    return [next(iter(data[layer]["markers"].values()))["detail"].split("<br>")[2:]
-                            for layer in ("poimarkers", "shapemarkers")]
+                    values = []
+                    for layer in ("poimarkers", "shapemarkers"):
+                        rows = next(iter(data[layer]["markers"].values()))["detail"].split("<br>")[2:]
+                        assert len(rows) in (1, 2)
+                        for label, row in zip(("First played", "Last seen"), rows):
+                            assert re.fullmatch(label + r": \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", row)
+                        values.append([row.split(": ", 1)[1] for row in rows])
+                    return values
                 before = dates(previous)
-                assert before[0] == before[1] and "Unknown" not in before[0]
+                assert before[0] == before[1]
                 time.sleep(1.2)
                 self.command("kick " + owner.name + " fixture", "left the game")
                 def refreshed():
@@ -349,7 +373,8 @@ class Session:
                     if not data or not all(data[layer]["markers"] for layer in ("poimarkers", "shapemarkers")):
                         return False
                     now = dates(data)
-                    return now[0] == now[1] and now[0][0] == before[0][0] and now[0][1] > before[0][1]
+                    return (now[0] == now[1] and now[0][0] == before[0][0] and len(now[0]) == 2
+                            and now[0][1] > before[0][-1])
                 self.wait(refreshed, "both last-seen values advanced after quit")
                 if browser:
                     # Check the offline owner popup clear of both live player overlays.
@@ -362,7 +387,7 @@ class Session:
                         return None
                     for marker in data["poimarkers"]["markers"].values():
                         if marker["label"] == other.name:
-                            return marker["detail"].split("<br>")[1]
+                            return plot_id(marker)
                 key = self.wait(auto_plot, "automatic claim published", 90)
                 assert key != "1;1"
                 expected[key] = other.name

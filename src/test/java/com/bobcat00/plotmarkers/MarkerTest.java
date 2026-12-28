@@ -28,7 +28,7 @@ public class MarkerTest
     private static final Config.WorldSettings STYLE = new Config.WorldSettings(63, "", "test.png",
             15, 33, 0x3388ff, 0.1f, 0x4466dd, 1, 5);
     private static final ShapeMarkers.Grid GRID = new ShapeMarkers.Grid(103, 103, 0, 0);
-    private static final Owner FIRST = new Owner("TestOwner", "01/01/20", "01/02/20");
+    private static final Owner FIRST = new Owner(UUID.randomUUID(), "TestOwner", "01/01/20", "01/02/20");
 
     private final MapLayers map = MapLayers.attach(new HashMap<>(), "maps/test/assets/test.png");
     private final MapLayers second = MapLayers.attach(new HashMap<>(), "maps/second/assets/test.png");
@@ -81,7 +81,7 @@ public class MarkerTest
         assertEquals(a.plot(), index.poll());
         update(a, a);
         counts(2, 2);
-        var newOwner = new MarkerData(b.plot(), 155, 63, 52, new Owner(".Other", "first", "last"));
+        var newOwner = new MarkerData(b.plot(), 155, 63, 52, new Owner(UUID.randomUUID(), ".Other", "first", "last"));
         update(b, newOwner);
         assertEquals(".Other", map.pois().get(b.plot().id()).getLabel());
         assertEquals(1, map.shapes().getMarkers().values().stream().filter(m -> ".Other".equals(m.getLabel())).count());
@@ -90,6 +90,20 @@ public class MarkerTest
         assertTrue(index.contains(a.plot()));
         assertFalse(index.contains(b.plot()));
         assertNull(index.poll());
+    }
+
+    @Test
+    public void mergedOutlineChecksOwnerUuidsEvenWhenBothDisplayNamesAreUnknown()
+    {
+        var a = new MarkerData(cell(1, 1).plot(), 52, 63, 52, new Owner(UUID.randomUUID(), "Unknown owner", null, null));
+        var b = new MarkerData(cell(2, 1).plot(), 155, 63, 52, new Owner(UUID.randomUUID(), "Unknown owner", null, null));
+        update(a, a, b);
+        counts(2, 1);
+        var shape = (ShapeMarker) map.shapes().getMarkers().values().iterator().next();
+        assertEquals("Multiple owners", shape.getLabel());
+        assertEquals("Multiple owners<br>Merged plots: 2<br>Select a plot pin for details.", shape.getDetail());
+        assertEquals(a.detail(), ((POIMarker) map.pois().get(a.plot().id())).getDetail());
+        assertEquals(b.detail(), ((POIMarker) map.pois().get(b.plot().id())).getDetail());
     }
 
     @Test
@@ -128,7 +142,7 @@ public class MarkerTest
         index.requestDeletion(a.plot());
         assertEquals(a.plot(), index.poll());
         update(a);
-        var reclaimed = new MarkerData(c.plot(), 258, 63, 52, new Owner("NewOwner", "first", "last"));
+        var reclaimed = new MarkerData(c.plot(), 258, 63, 52, new Owner(UUID.randomUUID(), "NewOwner", "first", "last"));
         update(c, reclaimed);
         int checks = 0;
         Key check;
@@ -190,21 +204,23 @@ public class MarkerTest
     }
 
     @Test
-    public void ownerFallbackAndHtmlEscapingPreserveBedrockNames()
+    public void popupLabelsOnlyKnownDatesAndNeverPublishesAnOwnerUuid()
     {
         var dates = new SimpleDateFormat("yyyy-MM-dd");
         dates.setTimeZone(TimeZone.getTimeZone("UTC"));
         var uuid = UUID.randomUUID();
         var unknown = Owner.of(uuid, null, 0, 0, dates);
-        assertEquals(uuid.toString(), unknown.label());
-        assertEquals("Unknown", unknown.first());
-        assertEquals("Unknown", unknown.last());
+        assertEquals("Unknown owner", unknown.label());
+        assertEquals("Owner: Unknown owner<br>Plot: -1;0",
+                new MarkerData(cell(-1, 0).plot(), 0, 63, 0, unknown).detail());
         var player = Owner.of(uuid, ".Test&<name>", 86_400_000, 0, dates);
         assertEquals(".Test&<name>", player.label());
         assertEquals("1970-01-02", player.first());
-        assertEquals(player.first(), player.last());
         var plot = new MarkerData(cell(-1, 0).plot(), 0, 63, 0, player);
-        assertEquals(".Test&amp;&lt;name&gt;<br>-1;0<br>1970-01-02<br>1970-01-02", plot.detail());
+        assertEquals("Owner: .Test&amp;&lt;name&gt;<br>Plot: -1;0<br>First played: 1970-01-02", plot.detail());
+        var seen = Owner.of(uuid, "Steve", 0, 172_800_000, dates);
+        assertEquals("Owner: Steve<br>Plot: 1;2<br>Last seen: 1970-01-03",
+                new MarkerData(cell(1, 2).plot(), 0, 63, 0, seen).detail());
     }
 
     @Test

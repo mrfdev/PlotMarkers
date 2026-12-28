@@ -11,7 +11,9 @@ Open BlueMap and look for the marker sets named `Plots` and `Shapes`.
 - `Plots` shows clickable markers near the center of plots.
 - `Shapes` shows plot borders and merged plot outlines.
 
-Click a marker to see the plot owner, plot ID, and any available first-played and last-seen dates. Missing dates show as `Unknown`. A new player's first-played date is also used for last seen until a separate date is available.
+Click a pin to see **Owner** and **Plot**. **First played** and **Last seen** appear only when the server has those dates. They describe the player's activity on the server.
+
+A merged plot has a pin for each claimed cell. If the outline says **Multiple owners**, select a pin to see who owns that cell.
 
 ## Available Features
 
@@ -25,7 +27,7 @@ Click a marker to see the plot owner, plot ID, and any available first-played an
 
 1. Open BlueMap in your browser and select the plot world.
 2. Enable the `Plots` and `Shapes` marker sets if they are hidden.
-3. Use `/plotmarkers info` in game for the documentation link.
+3. Click a pin inside a border. If no markers appear, run `/plotmarkers status` in game to see whether the map is still loading.
 
 ## Commands
 
@@ -33,12 +35,12 @@ Click a marker to see the plot owner, plot ID, and any available first-played an
 | --- | --- |
 | `/plotmarkers info` | Shows what PlotMarkers does, the installed version, and a clickable documentation link. |
 | `/plotmarkers version` | Shows the installed release and build number. |
-| `/plotmarkers status` | Shows whether the map integrations are enabled. |
+| `/plotmarkers status` | Shows layer readiness, pin and outline counts, and pending updates. |
 | `/plotmarkers debug` | Shows technical release and runtime details useful for support. |
 
 ## Permissions or Rank Requirements
 
-PlotMarkers commands require no plugin permission.
+Everyone can use the four commands above. Configuration checks and reloads are for admins.
 
 Access to claim, merge, delete, or manage plots is controlled by PlotSquared and the server's normal rank permissions.
 
@@ -55,7 +57,7 @@ PlotMarkers does not provide PlaceholderAPI placeholders.
 - Marker data comes from PlotSquared.
 - The web map must be available through BlueMap.
 - Marker changes may not be instant during heavy startup or world-loading work.
-- If a plot owner name is not known to the server, the marker may show a UUID instead.
+- **Unknown owner** means the server could not identify a name for the owner. The plot is still claimed.
 
 ## Related Features
 

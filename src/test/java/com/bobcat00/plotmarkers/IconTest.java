@@ -51,6 +51,23 @@ public class IconTest
     }
 
     @Test
+    public void publishingUsesTheImageCheckedDuringInspection() throws Exception
+    {
+        Path dir = temporary.newFolder().toPath();
+        Path icon = dir.resolve("icon.png");
+        byte[] source = {5, 6, 7};
+        Files.write(icon, source);
+        byte[] inspected = PoiMarkers.readIcon(dir, "icon.png");
+        assertArrayEquals(source, inspected);
+        assertArrayEquals(source, Files.readAllBytes(icon));
+        Files.write(icon, new byte[]{8, 9});
+
+        Assets assets = new Assets();
+        assertEquals("maps/example/assets/icon.png", PoiMarkers.copyIcon("icon.png", inspected, assets));
+        assertArrayEquals(source, assets.data.toByteArray());
+    }
+
+    @Test
     public void rejectedFilesNeverOpenAnAsset() throws Exception
     {
         Path dir = temporary.newFolder().toPath();
@@ -63,8 +80,11 @@ public class IconTest
         for (String file : new String[]{"../outside.png", outside.toString(), "link.png", "config.yml",
                                        "empty.png", "missing.png", "http://example.invalid/icon.png"})
         {
+            assertThrows(IOException.class, () -> PoiMarkers.readIcon(dir, file));
             assertThrows(IOException.class, () -> PoiMarkers.copyIcon(dir, file, assets));
         }
+        assertThrows(IOException.class, () -> PoiMarkers.copyIcon("../outside.png", new byte[]{1}, assets));
+        assertThrows(IOException.class, () -> PoiMarkers.copyIcon("empty.png", new byte[0], assets));
         assertEquals(0, assets.opened);
     }
 

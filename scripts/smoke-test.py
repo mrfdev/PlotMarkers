@@ -72,7 +72,7 @@ def check_paper_config(fixture, paper_target):
     print("PASS: Paper configuration schema and safe exploit-protection settings", flush=True)
 
 
-def comparable(data):
+def comparable(data, legacy=False):
     """Compare user-visible marker data independently of internal IDs or polygon winding."""
     def polygon(points):
         pairs = [(point["x"], point["z"]) for point in points]
@@ -85,11 +85,10 @@ def comparable(data):
         labels = []
         for marker in layer["markers"].values():
             item = marker.copy()
-            # Previously a missing first/last timestamp was formatted as the Unix epoch.
-            lines = item["detail"].split("<br>")
-            assert len(lines) == 4
-            lines[2:] = ["Unknown" if v == "01/01/70" else v for v in lines[2:]]
-            item["detail"] = "<br>".join(lines)
+            # Compare legacy geometry and styling separately from the changed popup format.
+            if legacy:
+                item.pop("label")
+                item.pop("detail")
             if "shape" in item:
                 item["shape"] = polygon(item["shape"])
                 item["holes"] = sorted(polygon(hole) for hole in item["holes"])
@@ -242,6 +241,52 @@ def main():
                 assert current_digest == first_marker_digest, "Marker content changed after reload"
             check_quit_handlers()
 
+        def diagnostic(command, *expected):
+            before = len(read_log())
+            send("plotmarkers " + command)
+            wait_for(lambda text: all(item in text[before:] for item in expected), command + " / " + expected[0], 35)
+
+        def check_admin_commands():
+            # Exercise the production admin surface without restarting BlueMap.
+            initial = read_log().count("BlueMap reloaded!")
+            asset = fixture / "bluemap/web/maps/builders/assets" / icon_name
+            stamp = asset.stat().st_mtime_ns
+            try:
+                styled = original_config.replace(b"line-width: 5", b"line-width: 8")
+                assert styled != original_config
+                config.write_bytes(styled)
+                diagnostic("check", "Check passed.", "builders -> builders")
+                assert markers()[1] == first_marker_digest and config.read_bytes() == styled
+                assert asset.stat().st_mtime_ns == stamp, "check published an asset"
+                diagnostic("reload", "Reload complete.")
+                replacement, replacement_digest = markers()
+                assert all(shape["lineWidth"] == 8 for shape in replacement["shapemarkers"]["markers"].values())
+                assert replacement_digest != first_marker_digest
+                for candidate, reason in [
+                        (b"worlds: [", "config.yml"),
+                        (styled.replace(b"line-width: 8", b"line-width: -1"), "Invalid line-width"),
+                        (styled.replace(b"bluemap-map-id: ''", b"bluemap-map-id: bad-id"), "Unknown BlueMap map ID"),
+                        (styled.replace(icon_name.encode(), b"missing.png"), "Cannot copy custom icon"),
+                        (styled + b"\n  stale: {bluemap-map-id: builders}\n", "No loaded PlotSquared area")]:
+                    config.write_bytes(candidate)
+                    diagnostic("check", "Check failed:", reason)
+                    diagnostic("reload", "Reload failed:", reason)
+                    assert config.read_bytes() == candidate
+                    assert markers()[1] == replacement_digest, "A failed operation changed active layers"
+                    diagnostic("status", "Markers: ready", "Last reload failed")
+                before = len(read_log())
+                send("plotmarkers check")
+                send("plotmarkers reload")
+                wait_for(lambda text: "already in progress" in text[before:] and "Check failed:" in text[before:],
+                         "overlapping operations rejected", 25)
+            finally:
+                config.write_bytes(original_config)
+            diagnostic("reload", "Reload complete.")
+            diagnostic("status", "Markers: ready", "Pending: 0")
+            assert markers()[1] == first_marker_digest
+            assert read_log().count("BlueMap reloaded!") == initial
+            check_quit_handlers()
+
         def check_map_options():
             definitions = fixture / "plugins/BlueMap/maps"
             alias = definitions / "pm_alias.conf"
@@ -273,6 +318,7 @@ def main():
                 assert config.read_bytes() == custom
                 config.write_bytes(original_config.replace(b"bluemap-map-id: ''", b"bluemap-map-id: missing-map"))
                 reload_map()
+                diagnostic("status", "Markers: partial", "Unknown BlueMap map ID")
             finally:
                 alias.unlink()
                 config.write_bytes(original_config)
@@ -280,14 +326,33 @@ def main():
             print("PASS: alternate map, asset path, anchors, height, styles and map fallback", flush=True)
 
         print("Starting isolated Paper run", run + 1, "log:", log, flush=True)
+        cold_failure = args.failure_paths and run == 1
         with log.open("w") as output:
-            process = subprocess.Popen([str(ROOT / "scripts/start-test-server.sh"), str(fixture)],
-                                       cwd=ROOT, env=environment, stdin=subprocess.PIPE,
-                                       stdout=output, stderr=subprocess.STDOUT, text=True)
             try:
+                if cold_failure:
+                    config.write_bytes(b"worlds: [")
+                process = subprocess.Popen([str(ROOT / "scripts/start-test-server.sh"), str(fixture)],
+                                           cwd=ROOT, env=environment, stdin=subprocess.PIPE,
+                                           stdout=output, stderr=subprocess.STDOUT, text=True)
+            except BaseException:
+                if cold_failure:
+                    config.write_bytes(original_config)
+                raise
+            try:
+                if cold_failure:
+                    try:
+                        wait_for(lambda text: "Done (" in text and "Cannot prepare PlotMarkers configuration" in text
+                                 and "[BlueMap] WebServer started." in text
+                                 and "Cannot prepare PlotMarkers configuration" in text.split("[BlueMap] WebServer started.")[-1], "malformed startup configuration rejected", 420)
+                        diagnostic("status", "Markers: failed", "Active worlds: 0, maps: 0")
+                        assert config.read_bytes() == b"worlds: ["
+                    finally:
+                        config.write_bytes(original_config)
+                    diagnostic("check", "Check passed.")
+                    diagnostic("reload", "Reload complete.")
                 startup = wait_for(lambda text: "Done (" in text and f"Created {n_pois} POI markers for builders." in text
                                    and f"Created {n_shapes} shape markers for builders." in text,
-                                   "startup and populated marker sets")
+                                   "startup and populated marker sets", 420)
                 paper = PAPER_RUNTIME.search(startup)
                 assert paper and paper[1].startswith(paper_version + "-") and paper[2] == api, (
                     f"Expected Paper {paper_version} implementing {api}, see {log}"
@@ -316,12 +381,13 @@ def main():
                             f"Paper channel: {paper_channel.upper()}", paper[1],
                             f"Java target: {release['javaTarget']}; runtime:", "Status: enabled",
                             "Docs: https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/",
-                            "Configured worlds: 1", "BlueMap: enabled; PlotSquared: enabled; Multiverse-Core: "
+                            "Configured worlds: 1", "Markers: ready", "Active worlds: 1, maps: 1",
+                            f"Pins: {n_pois}, outlines: {n_shapes}", "builders -> builders", "BlueMap: enabled; PlotSquared: enabled; Multiverse-Core: "
                             + ("not enabled" if args.without_multiverse else "enabled")]
                 if not args.without_multiverse:
                     required.extend(["World Name: builders", "Generator: PlotSquared"])
                 wait_for(lambda text: all(item in text for item in required)
-                         and text.count("Usage: /plotmarkers [info|version|status|debug]") == 2,
+                         and text.count("Usage: /plotmarkers [info|version|status|debug|check|reload]") == 2,
                          "diagnostics, integrations and invalid arguments")
                 check_quit_handlers()
                 data, marker_digest = markers()
@@ -340,26 +406,31 @@ def main():
                 else:
                     raise AssertionError("The populated fixture must exercise custom icons")
                 if args.baseline:
-                    assert comparable(data) == comparable(json.loads(args.baseline.read_text())), "Marker content drift"
-                    print("PASS: reference labels, details, styles, coordinates, shapes and holes", flush=True)
+                    prior = json.loads(args.baseline.read_text())
+                    legacy = not next(iter(prior["poimarkers"]["markers"].values()))["detail"].startswith("Owner: ")
+                    assert comparable(data, legacy) == comparable(prior, legacy), "Marker content drift"
+                    print("PASS: baseline geometry and styling" if legacy else "PASS: complete baseline", flush=True)
                 print(f"PASS: {n_pois} POIs, {n_shapes} shapes, identical custom icon bytes", flush=True)
                 reload_map()
                 reload_map()
                 if args.map_options and run == 0:
                     check_map_options()
                 if args.failure_paths and run == 0:
+                    check_admin_commands()
                     icon = config.parent / icon_name
                     icon_bytes = icon.read_bytes()
                     try:
                         icon.unlink()
                         reload_map(default_icon=True)
+                        diagnostic("status", "Markers: partial")
                         assert "Cannot copy custom icon for builders" in read_log()
                     finally:
                         icon.write_bytes(icon_bytes)
                     config.write_bytes(original_config + b"\n  plotmarkers_missing_map: {}\n")
                     try:
                         reload_map()
-                        assert "No BlueMap definition for world plotmarkers_missing_map." in read_log()
+                        assert "No loaded PlotSquared area for plotmarkers_missing_map." in read_log()
+                        diagnostic("status", "Markers: partial", "Active worlds: 1, maps: 1")
                     finally:
                         config.write_bytes(original_config)
                     reload_map()
@@ -372,6 +443,10 @@ def main():
                                  and "Cannot prepare PlotMarkers configuration" in text[before:].split("BlueMap reloaded!")[-1],
                                  "malformed YAML rejected without overwriting the file")
                         assert config.read_bytes() == malformed
+                        wait_for(lambda text: f"Created {n_shapes} shape markers for builders." in
+                                 text[before:].split("BlueMap reloaded!")[-1], "rebind last valid settings")
+                        diagnostic("status", "Markers: partial")
+                        assert markers()[1] == first_marker_digest
                     finally:
                         config.write_bytes(original_config)
                     reload_map()
@@ -407,7 +482,7 @@ def main():
         shutil.copy2(fixture / "logs/latest.log", run_dir / "paper.log")
         print("PASS: clean shutdown, four dimensions saved, config/icons/database and player data preserved", flush=True)
 
-    summary = {"paper": paper_version, "api": api, "compiled_api": compiled_api, "channel": paper_channel.upper(),
+    summary = {"fixture": fixture.name, "paper": paper_version, "api": api, "compiled_api": compiled_api, "channel": paper_channel.upper(),
                "runtime_paper": paper[1], "runtime_api": paper[2], "plugins": actual_providers,
                "java": runtime.strip(), "java_home": java_home,
                "java_version": runtime_properties["java.version"], "java_vendor": runtime_properties["java.vendor"],

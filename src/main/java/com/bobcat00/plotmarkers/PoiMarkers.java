@@ -49,10 +49,20 @@ final class PoiMarkers
     // Read a local image completely before opening the public asset for writing.
     static String copyIcon(Path folder, String icon, AssetStorage assets) throws IOException
     {
+        return copyIcon(icon, readIcon(folder, icon), assets);
+    }
+
+    private static void validateFilename(String icon) throws IOException
+    {
         if (!IMAGE.matcher(icon).matches())
         {
             throw new IOException("Expected an image filename in the PlotMarkers folder");
         }
+    }
+
+    static byte[] readIcon(Path folder, String icon) throws IOException
+    {
+        validateFilename(icon);
         Path file = folder.resolve(icon);
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
         {
@@ -63,6 +73,13 @@ final class PoiMarkers
         {
             image = input.readAllBytes();
         }
+        if (image.length == 0) throw new IOException("Empty image");
+        return image;
+    }
+
+    static String copyIcon(String icon, byte[] image, AssetStorage assets) throws IOException
+    {
+        validateFilename(icon);
         if (image.length == 0) throw new IOException("Empty image");
         try (OutputStream output = assets.writeAsset(icon))
         {

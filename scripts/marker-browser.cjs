@@ -29,12 +29,27 @@ async function check() {
         await page.screenshot({path: "icon.png"})
         await icon.click()
         const popup = page.locator(".bm-marker-highlight .bm-marker-poi-label").first()
+        await popup.waitFor({state: "visible"})
         const lines = (await popup.innerText()).split(/\r?\n/)
-        assert.equal(lines[0], offlineOwner || "MarkerTester")
-        assert.equal(lines[1], "1;1")
-        assert.equal(lines.length, 4)
+        assert.equal(lines[0], "Owner: " + (offlineOwner || "MarkerTester"))
+        assert.equal(lines[1], "Plot: 1;1")
+        // A newly joined player might not yet have a recorded last-seen timestamp.
+        assert.ok(lines.length === 4 || (!offlineOwner && lines.length === 3))
         const format = offlineOwner ? /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/ : /^\d{2}\/\d{2}\/\d{2}$/
-        for (const date of lines.slice(2)) assert.match(date, format)
+        for (const [index, row] of lines.slice(2).entries()) {
+            const label = index ? "Last seen: " : "First played: "
+            assert.ok(row.startsWith(label))
+            assert.match(row.slice(label.length), format)
+        }
+        assert.ok(await popup.evaluate(element => {
+            const bounds = element.getBoundingClientRect()
+            const text = document.createRange()
+            text.selectNodeContents(element)
+            const content = text.getBoundingClientRect()
+            return bounds.top >= 0 && bounds.left >= 0 && bounds.bottom <= innerHeight && bounds.right <= innerWidth
+                && content.top >= bounds.top && content.left >= bounds.left
+                && content.bottom <= bounds.bottom && content.right <= bounds.right
+        }), "Popup must fit the viewport without clipping its text")
         await page.screenshot({path: "popup.png", animations: "disabled"})
         assert.deepEqual(errors, [])
         console.log("PASS Chrome rendered both layers and opened the synthetic owner, ID and date popup")

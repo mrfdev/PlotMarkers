@@ -25,6 +25,9 @@ public final class PlotMarkersCommand implements BasicCommand
     private static final String DOCS_URL = "https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/";
     private static final List<String> SUBCOMMANDS = List.of("info", "version", "status", "debug");
 
+    static final String ADMIN = "plotmarkers.admin";
+    private static final List<String> ADMIN_COMMANDS = List.of("info", "version", "status", "debug", "check", "reload");
+
     private final PlotMarkers plugin;
 
     public PlotMarkersCommand(PlotMarkers plugin)
@@ -55,6 +58,13 @@ public final class PlotMarkersCommand implements BasicCommand
             case "version" -> sendVersion(sender);
             case "status" -> sendStatus(sender);
             case "debug" -> sendDebug(sender);
+            case "check", "reload" -> {
+                if (!sender.hasPermission(ADMIN))
+                    sender.sendMessage("You do not have permission to use this command.");
+                else
+                    plugin.listeners().request(sender, args[0].equalsIgnoreCase("check")
+                            ? MarkerPlan.Mode.CHECK : MarkerPlan.Mode.RELOAD);
+            }
             default -> sendUsage(sender, label);
         }
     }
@@ -62,9 +72,10 @@ public final class PlotMarkersCommand implements BasicCommand
     @Override
     public List<String> suggest(CommandSourceStack source, String[] args)
     {
+        var commands = source != null && source.getSender().hasPermission(ADMIN) ? ADMIN_COMMANDS : SUBCOMMANDS;
         if (args.length == 0)
         {
-            return SUBCOMMANDS;
+            return commands;
         }
         if (args.length != 1)
         {
@@ -72,7 +83,7 @@ public final class PlotMarkersCommand implements BasicCommand
         }
 
         String prefix = args[0].toLowerCase(Locale.ROOT);
-        return SUBCOMMANDS.stream()
+        return commands.stream()
                 .filter(subcommand -> subcommand.startsWith(prefix))
                 .toList();
     }
@@ -85,6 +96,8 @@ public final class PlotMarkersCommand implements BasicCommand
                 + " / Java " + metadata().javaTarget(), NamedTextColor.GRAY));
         sender.sendMessage(Component.text("Use /" + label + " status for integration health or /"
                 + label + " debug for release details.", NamedTextColor.WHITE));
+        if (sender.hasPermission(ADMIN))
+            sender.sendMessage("Use /plotmarkers check before /plotmarkers reload.");
         sender.sendMessage(Component.text("Docs: ", NamedTextColor.GRAY)
                 .append(Component.text(DOCS_URL, NamedTextColor.GREEN)
                         .clickEvent(ClickEvent.openUrl(DOCS_URL))));
@@ -99,7 +112,8 @@ public final class PlotMarkersCommand implements BasicCommand
     private void sendStatus(CommandSender sender)
     {
         sendVersionHeader(sender);
-        sender.sendMessage(Component.text("Status: enabled", NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("Status: enabled", NamedTextColor.GRAY));
+        plugin.listeners().status(sender);
         sender.sendMessage(Component.text("Configured worlds: " + plugin.config.worlds().size(), NamedTextColor.WHITE));
         sender.sendMessage(Component.text("BlueMap: " + pluginStatus("BlueMap"), NamedTextColor.WHITE));
         sender.sendMessage(Component.text("PlotSquared: " + pluginStatus("PlotSquared"), NamedTextColor.WHITE));
@@ -131,7 +145,8 @@ public final class PlotMarkersCommand implements BasicCommand
 
     private void sendUsage(CommandSender sender, String label)
     {
-        sender.sendMessage(Component.text("Usage: /" + label + " [info|version|status|debug]", NamedTextColor.RED));
+        var choices = sender.hasPermission(ADMIN) ? ADMIN_COMMANDS : SUBCOMMANDS;
+        sender.sendMessage(Component.text("Usage: /" + label + " [" + String.join("|", choices) + "]", NamedTextColor.RED));
     }
 
     private String pluginStatus(String pluginName)

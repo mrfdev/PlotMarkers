@@ -50,6 +50,11 @@ final class MarkerIndex
         return entry.getKey();
     }
 
+    int pendingCount()
+    {
+        return pending.size() + deletionChecks;
+    }
+
     Key poll()
     {
         return pending.isEmpty() ? null : pending.removeFirst();

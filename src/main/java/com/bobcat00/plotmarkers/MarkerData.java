@@ -19,21 +19,21 @@ record MarkerData(Key plot, double centerX, double y, double centerZ, Owner owne
         }
     }
 
-    record Owner(String label, String first, String last)
+    record Owner(UUID uuid, String label, String first, String last)
     {
         static Owner of(UUID uuid, String name, long first, long last, SimpleDateFormat format)
         {
-            if (uuid == null) return new Owner("Unowned", "Unknown", "Unknown");
-            String firstDate = first > 0 ? format.format(new Date(first)) : "Unknown";
-            return new Owner(name == null || name.isBlank() ? uuid.toString() : name, firstDate,
-                    last > 0 ? format.format(new Date(last)) : firstDate);
+            return new Owner(uuid, name == null || name.isBlank() ? "Unknown owner" : name,
+                    first > 0 ? format.format(new Date(first)) : null,
+                    last > 0 ? format.format(new Date(last)) : null);
         }
     }
 
     String detail()
     {
-        return escape(owner.label()) + "<br>" + plot.x() + ";" + plot.z() + "<br>"
-                + escape(owner.first()) + "<br>" + escape(owner.last());
+        return "Owner: " + escape(owner.label()) + "<br>Plot: " + plot.x() + ";" + plot.z()
+                + (owner.first() == null ? "" : "<br>First played: " + escape(owner.first()))
+                + (owner.last() == null ? "" : "<br>Last seen: " + escape(owner.last()));
     }
 
     private static String escape(String text)

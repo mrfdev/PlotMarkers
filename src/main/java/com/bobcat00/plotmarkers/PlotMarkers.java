@@ -57,6 +57,11 @@ public final class PlotMarkers extends JavaPlugin
         }
     }
 
+    Listeners listeners()
+    {
+        return listeners;
+    }
+
     public ReleaseMetadata getReleaseMetadata()
     {
         return releaseMetadata;
