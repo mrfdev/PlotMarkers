@@ -1,5 +1,17 @@
 # PlotMarkers changelog
 
+## 2.0.6 build 040 · 2026-12-28
+
+[Local release record](docs/releases/2.0.6-build-040-paper-26.4.1-beta.md) · [Roadmap](TODO.md)
+
+- Show labeled plot details, preserve the current Paper name when known and use unique names from PlotSquared's local cache for other owners. Display **Unknown owner** when records are missing or ambiguous. Omit unavailable dates.
+- Show **Multiple owners** on shared outlines and keep individual cells clickable. Existing marker IDs, layers and styling are preserved.
+- Report actual readiness, bindings, live counts, pending work and build time through `/plotmarkers status`. Show map assignments and failure details to admins.
+- Add read-only `/plotmarkers check` and staged `/plotmarkers reload` for `plotmarkers.admin` (operators by default). Keep working layers on validation failure and rebuild from the previous settings if a BlueMap reload encounters malformed YAML.
+- Detect stale world entries, incorrect map IDs, conflicting layers and mistyped settings. Recheck partial icon writes, recover released layer IDs and wait for BlueMap to initialize.
+
+[Build 039](docs/releases/2.0.6-build-039-paper-26.4.1-beta.md) was a local trial superseded by 040. Do not deploy it.
+
 ## 2.0.5 build 038 · 2026-12-27
 
 Standalone release candidate for Paper 26.4.1 BETA. Includes the 037 compatibility changes below. [Release evidence](docs/releases/2.0.5-build-038-paper-26.4.1-beta.md)

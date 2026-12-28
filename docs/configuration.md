@@ -25,6 +25,10 @@ Quote colors so YAML preserves the leading `#`. Use unquoted booleans and number
 2. Resolve any warnings and run `/plotmarkers reload`. PlotMarkers checks the current files again and stages new layers. If validation fails or issues a warning, the existing layers stay in place.
 3. Wait for completion, then check [status](commands.md#reading-status) and inspect both layers on BlueMap.
 
+A manual reload can stage a changed image under a content-specific asset
+name. BlueMap can keep the earlier asset, and its web view can briefly
+show cached markers after the command finishes.
+
 Both commands fill in missing defaults in memory only. An authorized BlueMap reload or a planned restart also rebuilds the layers and can save missing defaults. Use the PlotMarkers commands for routine edits.
 
 ## Top-Level Settings

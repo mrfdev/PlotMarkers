@@ -63,9 +63,12 @@ worlds as part of this procedure.
 4. Start normally. Check that PlotMarkers enables once, then run
    `/plotmarkers version`, `/plotmarkers status` and `/plotmarkers debug`.
    Confirm the actual runtime build and the compiled #91 API separately.
+   Wait for marker readiness, then run `/plotmarkers check` as an admin.
 5. Check the log for both marker totals. Compare the Plots and Shapes layers,
    owners, dates, merged outlines and custom icon anchors on BlueMap with the
-   baseline. Do not treat successful startup alone as acceptance.
+   baseline. Previously unknown owners can now show a cached name. Expect
+   unavailable date rows to disappear and mixed groups to identify multiple
+   owners. Verify actual plot ownership in PlotSquared if a name looks stale.
 
 ## Rollback
 
