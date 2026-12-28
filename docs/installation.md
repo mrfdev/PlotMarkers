@@ -40,13 +40,13 @@ validated on each invocation. Rechecking an existing JAR does not require
 a build. Use only this shaded artifact.
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar
 ```
 
 ## Deployment target
 
 Deployment and live server operations require separate explicit authorization.
-Review the [release record](releases/2.0.6-build-039-paper-26.4.1-beta.md)
+Review the [release record](releases/2.0.6-build-040-paper-26.4.1-beta.md)
 for exact checksums and test limitations. This is a plugin-only update.
 Do not upgrade Paper, replace providers, regenerate terrain or reimport existing
 worlds as part of this procedure.

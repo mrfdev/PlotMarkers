@@ -84,6 +84,7 @@ public final class Listeners implements Listener
     private CommandSender requester;
     private long started, duration;
     private String failure;
+    private long waitUntil;
     private String lastRejected;
 
     Listeners(PlotMarkers plugin, PlotSquared plots)
@@ -142,9 +143,18 @@ public final class Listeners implements Listener
         long token = generation;
         var detected = worlds();
         var api = BlueMapAPI.getInstance().orElse(null);
+        if (operation == Mode.START && api == null)
+        {
+            // BlueMap often needs more than 40 ticks. Its enable callback restarts setup.
+            waitUntil = System.nanoTime() + 30_000_000_000L;
+            failure = "Waiting for BlueMap. Check that the web map has finished loading.";
+            finish("");
+            return;
+        }
+        waitUntil = 0;
         Config previous = plugin.config;
         loading = CompletableFuture.supplyAsync(() -> MarkerPlan.prepare(operation, folder, plotFolder,
-                detected, api, previous, () -> revision.get() == token, logger::warning), files);
+                detected, api, previous, () -> revision.get() == token), files);
     }
 
     private boolean authorized()
@@ -226,8 +236,7 @@ public final class Listeners implements Listener
             String id = target.map().getId();
             var sets = target.map().getMarkerSets();
             MapLayers old = installed().get(id);
-            if (old == null ? sets.containsKey("poimarkers") || sets.containsKey("shapemarkers")
-                    : sets.get("poimarkers") != old.pois() || sets.get("shapemarkers") != old.shapes())
+            if (!MapLayers.available(sets, old))
             {
                 plan.problems().add("Marker set ID already in use on " + id + ". Skipping this map.");
                 continue;
@@ -299,7 +308,8 @@ public final class Listeners implements Listener
                 }
             }
         }
-        boolean starting = generation != revision.get() || delay > 0 || mode == Mode.START;
+        boolean starting = generation != revision.get() || delay > 0 || mode == Mode.START
+                || waitUntil != 0 && waitUntil - System.nanoTime() > 0;
         String state = starting ? "loading" : maps == 0 ? "failed"
                 : maps < installed().size() || !active.plan().problems().isEmpty() ? "partial" : "ready";
         sender.sendMessage("Markers: " + state + (mode == Mode.RELOAD ? " (reload in progress)" : ""));

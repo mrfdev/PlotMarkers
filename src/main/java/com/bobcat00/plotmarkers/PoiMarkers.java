@@ -21,6 +21,10 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.regex.Pattern;
 
 import de.bluecolored.bluemap.api.AssetStorage;
@@ -75,6 +79,34 @@ final class PoiMarkers
         }
         if (image.length == 0) throw new IOException("Empty image");
         return image;
+    }
+
+    // Leave the currently displayed URL untouched until the replacement layers are ready.
+    static String stageIcon(String icon, byte[] image, AssetStorage assets) throws IOException
+    {
+        validateFilename(icon);
+        if (matches(assets, icon, image)) return assets.getAssetUrl(icon);
+        try
+        {
+            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image));
+            String versioned = "plotmarkers-" + hash + icon.substring(icon.lastIndexOf('.'));
+            if (matches(assets, versioned, image)) return assets.getAssetUrl(versioned);
+            return copyIcon(versioned, image, assets);
+        }
+        catch (NoSuchAlgorithmException ex)
+        {
+            throw new IOException(ex);
+        }
+    }
+
+    private static boolean matches(AssetStorage assets, String name, byte[] image) throws IOException
+    {
+        var stored = assets.readAsset(name);
+        if (stored.isEmpty()) return false;
+        try (var input = stored.get())
+        {
+            return Arrays.equals(image, input.readNBytes(image.length)) && input.read() == -1;
+        }
     }
 
     static String copyIcon(String icon, byte[] image, AssetStorage assets) throws IOException

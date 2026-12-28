@@ -193,7 +193,7 @@ def main():
             process.stdin.write(command + "\n")
             process.stdin.flush()
 
-        def markers(map_id="builders"):
+        def markers(map_id="builders", *, width=None):
             # BlueMap serves live markers from memory even when file exports are
             # disabled. Query the running server after its fresh creation logs.
             data = None
@@ -208,9 +208,13 @@ def main():
                 if args.coexistence:
                     data = {key: data[key] for key in ("poimarkers", "shapemarkers") if key in data}
                 return {key: len(value["markers"]) for key, value in data.items()} == {
-                    "poimarkers": n_pois, "shapemarkers": n_shapes}
+                    "poimarkers": n_pois, "shapemarkers": n_shapes} and (
+                        width is None or all(m["lineWidth"] == width for m in data["shapemarkers"]["markers"].values()))
 
-            wait_for(populated_response, "live HTTP response contains both populated marker sets")
+            description = "live HTTP response contains both populated marker sets"
+            if width is not None:
+                description += f" with line width {width}"
+            wait_for(populated_response, description)
             return data, digest(json.dumps(data, sort_keys=True, allow_nan=False).encode())
 
         def check_quit_handlers():
@@ -247,7 +251,8 @@ def main():
             wait_for(lambda text: all(item in text[before:] for item in expected), command + " / " + expected[0], 35)
 
         def check_admin_commands():
-            # Exercise the production admin surface without restarting BlueMap.
+            # BlueMap can serve a cached response briefly. Wait for the new style, then
+            # verify every marker independently of HTTP cache expiry and layer counts.
             initial = read_log().count("BlueMap reloaded!")
             asset = fixture / "bluemap/web/maps/builders/assets" / icon_name
             stamp = asset.stat().st_mtime_ns
@@ -259,7 +264,7 @@ def main():
                 assert markers()[1] == first_marker_digest and config.read_bytes() == styled
                 assert asset.stat().st_mtime_ns == stamp, "check published an asset"
                 diagnostic("reload", "Reload complete.")
-                replacement, replacement_digest = markers()
+                replacement, replacement_digest = markers(width=8)
                 assert all(shape["lineWidth"] == 8 for shape in replacement["shapemarkers"]["markers"].values())
                 assert replacement_digest != first_marker_digest
                 for candidate, reason in [
@@ -275,15 +280,14 @@ def main():
                     assert markers()[1] == replacement_digest, "A failed operation changed active layers"
                     diagnostic("status", "Markers: ready", "Last reload failed")
                 before = len(read_log())
-                send("plotmarkers check")
-                send("plotmarkers reload")
+                send("plotmarkers check\nplotmarkers reload")
                 wait_for(lambda text: "already in progress" in text[before:] and "Check failed:" in text[before:],
                          "overlapping operations rejected", 25)
             finally:
                 config.write_bytes(original_config)
             diagnostic("reload", "Reload complete.")
             diagnostic("status", "Markers: ready", "Pending: 0")
-            assert markers()[1] == first_marker_digest
+            assert markers(width=5)[1] == first_marker_digest
             assert read_log().count("BlueMap reloaded!") == initial
             check_quit_handlers()
 
@@ -407,7 +411,7 @@ def main():
                     raise AssertionError("The populated fixture must exercise custom icons")
                 if args.baseline:
                     prior = json.loads(args.baseline.read_text())
-                    legacy = not next(iter(prior["poimarkers"]["markers"].values()))["detail"].startswith("Owner: ")
+                    legacy = "<br>Plot: " not in next(iter(prior["poimarkers"]["markers"].values()))["detail"]
                     assert comparable(data, legacy) == comparable(prior, legacy), "Marker content drift"
                     print("PASS: baseline geometry and styling" if legacy else "PASS: complete baseline", flush=True)
                 print(f"PASS: {n_pois} POIs, {n_shapes} shapes, identical custom icon bytes", flush=True)

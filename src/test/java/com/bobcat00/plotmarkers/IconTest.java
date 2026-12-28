@@ -3,6 +3,7 @@
 
 package com.bobcat00.plotmarkers;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,6 +49,26 @@ public class IconTest
         @Override public Optional<InputStream> readAsset(String name) { return Optional.empty(); }
         @Override public boolean assetExists(String name) { return false; }
         @Override public void deleteAsset(String name) { throw new AssertionError("Unexpected deletion"); }
+    }
+
+    @Test
+    public void reloadRepairsATruncatedVersionedIconAndReusesVerifiedBytes() throws Exception
+    {
+        byte[] source = {5, 6, 7};
+        Assets assets = new Assets()
+        {
+            @Override public boolean assetExists(String name) { return true; }
+            @Override public Optional<InputStream> readAsset(String name)
+            {
+                return Optional.of(new ByteArrayInputStream(name.equals("icon.png") || opened == 0
+                        ? new byte[]{5} : data.toByteArray()));
+            }
+        };
+        String url = PoiMarkers.stageIcon("icon.png", source, assets);
+        assertTrue(url.startsWith("maps/example/assets/plotmarkers-"));
+        assertArrayEquals(source, assets.data.toByteArray());
+        assertEquals(url, PoiMarkers.stageIcon("icon.png", source, assets));
+        assertEquals(1, assets.opened);
     }
 
     @Test

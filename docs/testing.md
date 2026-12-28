@@ -90,7 +90,7 @@ migration, bad settings, icon failures, grouping, holes, marker identity,
 ownership and reconciliation. Results are in `build/test-results/test/`
 and `build/reports/tests/test/`.
 
-Only use `build/libs/1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar` at runtime.
+Only use `build/libs/1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar` at runtime.
 The thin variant omits the relocated BMUtils and bStats libraries.
 Use `./gradlew --no-daemon --offline docsCheck verifyReleaseDependencies`
 for documentation and dependency checks without compiling. The full build
@@ -104,8 +104,8 @@ and check the supplied checksum file without regenerating it.
 
 ```sh
 cd build/libs
-shasum -a 256 -c 1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar.sha256
-unzip -p 1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
+shasum -a 256 -c 1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar.sha256
+unzip -p 1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
 ```
 
 ## Isolated populated fixture
@@ -126,11 +126,13 @@ python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode no-multiverse
 python3 -B scripts/smoke-test.py --paper-build 91 --without-multiverse --runs 1 --map-options
 ```
 
-Pass `--baseline` with a private prior run's `markers.json` to compare complete
-content independent of internal keys, polygon order and epoch placeholders.
+Pass `--baseline` with a private prior run's `markers.json` to compare
+content independent of internal keys and polygon order. For unlabeled
+popups from older builds, compare geometry and styles separately from the
+new owner and date checks.
 For fresh retries use `--suffix` when preparing and pass the new directory as
 the first smoke-test argument. Each fixture has a unique name under
-`servers/Paper-26.4.1-beta-039-<build>-<mode>`. The populated 90/91 port ranges
+`servers/Paper-26.4.1-beta-040-<build>-<mode>`. The populated 90/91 port ranges
 are 28800–28803 and 28820–28823 for game, disabled query, disabled RCON and
 BlueMap, respectively. Add 4 for the local world loader without Multiverse,
 8 for synthetic gameplay, or 12 for map plugin coexistence. The launcher
@@ -151,11 +153,11 @@ Repeat the alternate loader commands for #90 with `PAPER90`. The
 `--map-options` check adds a temporary second map definition, verifies
 custom height, line and fill styles, anchors and map-specific icon bytes,
 tests an unknown map ID and restores the original settings.
-Keep evidence under ignored `servers/verification-039/`. For a manual console
+Keep evidence under ignored `servers/verification-040/`. For a manual console
 use `./scripts/start-test-server.sh` on a prepared #91 fixture only, or pass
 a verified fixture path. Exit with `stop`.
 
-See the [current release evidence](releases/2.0.6-build-039-paper-26.4.1-beta.md)
+See the [current release evidence](releases/2.0.6-build-040-paper-26.4.1-beta.md)
 and [previous 26.4 record](releases/2.0.4-build-036-paper-26.4-alpha.md).
 
 ## Coexistence and synthetic gameplay
@@ -204,8 +206,29 @@ empty result after a reload and in the stopped SQLite database. Use
 full two-player scenario deletes from the base on both Paper builds.
 The gameplay client supports only
 these two fixed loopback ports and the 26.4.1 test protocol. It does not need
-player credentials. Check the [release record](releases/2.0.6-build-039-paper-26.4.1-beta.md)
+player credentials. Check the [release record](releases/2.0.6-build-040-paper-26.4.1-beta.md)
 for executed coverage and limitations.
+
+## Verify saved markers
+
+After the six populated scenarios stop, run the following from the worktree.
+
+```sh
+python3 -B scripts/verify-markers.py --full
+```
+
+This checks both datasets against their stopped local PlotSquared databases,
+the Paper user cache and the PlotSquared name cache. It independently checks
+pin placement, owner labels, date availability, the mixed-owner group,
+polygon edges, areas and holes. The test only prints aggregate counts.
+Keep the fixtures and all raw data private.
+
+The failure scenarios also test a read-only admin check, a border change
+through a plugin-only reload, overlapping requests, bad YAML, stale worlds,
+invalid IDs and icon failures. A rejected edit must preserve the previous
+map. After a BlueMap restart, the plugin can recover malformed YAML using
+the last working settings in memory. A fresh process with broken YAML must
+report failure until the file is corrected and reloaded.
 
 ## Build 033 toolchain verification, 2026-10-25
 
@@ -276,8 +299,9 @@ The tested shaded JAR was published in the [build 033 GitHub release](https://gi
 On a disposable copy, connect a Java player and, when Floodgate is available, a
 Bedrock player. Use known local UUID records, including a renamed account.
 
-1. As a non-op, run all PlotMarkers diagnostics and tab completion. These commands
-   intentionally require no permission. Check PlotSquared denies unauthorized
+1. As a non-op, run all PlotMarkers diagnostics and tab completion. The public commands
+   need no permission. Check that admin completions stay hidden and both
+   check and reload are denied without `plotmarkers.admin`. Check PlotSquared denies unauthorized
    claims/deletes and that denied operations leave marker data unchanged.
 2. With appropriate PlotSquared permissions, claim, transfer, merge, unlink and
    delete disposable plots. Verify POI owners and shape boundaries after each

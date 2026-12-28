@@ -4,18 +4,13 @@ package com.bobcat00.plotmarkers;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 import org.bukkit.configuration.InvalidConfigurationException;
 import de.bluecolored.bluemap.api.BlueMapAPI;
@@ -31,7 +26,7 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
     }
 
     static MarkerPlan prepare(Mode mode, Path folder, Path plotFolder, Set<String> worlds,
-                              BlueMapAPI api, Config previous, BooleanSupplier current, Consumer<String> log)
+                              BlueMapAPI api, Config previous, BooleanSupplier current)
     {
         var problems = new ArrayList<String>();
         Config config;
@@ -102,6 +97,7 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
         }
         // Never let iteration order decide whose plots appear on a shared map.
         selected.keySet().removeAll(conflicts);
+        OwnerNames names = current.getAsBoolean() ? OwnerNames.load(plotFolder, problems::add) : OwnerNames.EMPTY;
         List<Target> targets = new ArrayList<>();
         for (Target target : selected.values())
         {
@@ -113,7 +109,9 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
             {
                 try
                 {
-                    url = publishIcon(target.map(), icon, image, mode);
+                    var storage = target.map().getAssetStorage();
+                    url = mode == Mode.RELOAD ? PoiMarkers.stageIcon(icon, image, storage)
+                            : PoiMarkers.copyIcon(icon, image, storage);
                 }
                 catch (IOException | IllegalArgumentException ex)
                 {
@@ -122,37 +120,6 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
             }
             targets.add(new Target(target.world(), target.map(), url));
         }
-        OwnerNames names = mode == Mode.CHECK || !current.getAsBoolean()
-                ? OwnerNames.EMPTY : OwnerNames.load(plotFolder, log);
         return new MarkerPlan(config, targets, names, problems);
-    }
-
-    private static String publishIcon(BlueMapMap map, String icon, byte[] image, Mode mode) throws IOException
-    {
-        var storage = map.getAssetStorage();
-        if (mode == Mode.RELOAD)
-        {
-            // The currently visible generation may still reference this filename.
-            var stored = storage.readAsset(icon);
-            if (stored.isPresent())
-            {
-                try (var input = stored.get())
-                {
-                    if (Arrays.equals(image, input.readNBytes(image.length)) && input.read() == -1)
-                        return storage.getAssetUrl(icon);
-                }
-            }
-            try
-            {
-                String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image));
-                icon = "plotmarkers-" + hash + icon.substring(icon.lastIndexOf('.'));
-                if (storage.assetExists(icon)) return storage.getAssetUrl(icon);
-            }
-            catch (NoSuchAlgorithmException ex)
-            {
-                throw new IOException(ex);
-            }
-        }
-        return PoiMarkers.copyIcon(icon, image, storage);
     }
 }

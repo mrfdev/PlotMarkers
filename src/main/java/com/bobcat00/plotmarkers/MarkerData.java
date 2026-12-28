@@ -31,9 +31,16 @@ record MarkerData(Key plot, double centerX, double y, double centerZ, Owner owne
 
     String detail()
     {
-        return "Owner: " + escape(owner.label()) + "<br>Plot: " + plot.x() + ";" + plot.z()
+        return popup("Owner: <b>" + escape(owner.label()) + "</b><br>Plot: " + plot.x() + ";" + plot.z()
                 + (owner.first() == null ? "" : "<br>First played: " + escape(owner.first()))
-                + (owner.last() == null ? "" : "<br>Last seen: " + escape(owner.last()));
+                + (owner.last() == null ? "" : "<br>Last seen: " + escape(owner.last())));
+    }
+
+    // BlueMap otherwise shrinks the label to its longest word, splitting short dates from their labels.
+    static String popup(String html)
+    {
+        return "<span style='display:inline-block;width:max-content;max-width:min(15em,75vw);line-height:1.35;overflow-wrap:anywhere'>"
+                + html + "</span>";
     }
 
     private static String escape(String text)

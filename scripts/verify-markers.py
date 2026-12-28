@@ -111,13 +111,15 @@ def audit(data, cells, paper, fallback):
         expected = paper.get(uid, fallback.get(uid, "Unknown owner"))
         names["Paper" if uid in paper else "cached" if uid in fallback else "unknown"] += 1
         assert pin["label"] == expected, "Owner label differs from local records"
-        detail = f"Owner: {expected}<br>Plot: {x};{z}"
+        popup = re.fullmatch(r"<span style='[^']+'>(.*)</span>", pin["detail"])
+        assert popup
+        detail = f"Owner: <b>{expected}</b><br>Plot: {x};{z}"
         if uid in paper:
             date = r"\d{2}/\d{2}/\d{2}"
-            assert re.fullmatch(re.escape(detail) + f"<br>First played: {date}<br>Last seen: {date}", pin["detail"])
+            assert re.fullmatch(re.escape(detail) + f"<br>First played: {date}<br>Last seen: {date}", popup[1])
             assert "01/01/70" not in pin["detail"]
         else:
-            assert pin["detail"] == detail, "Missing dates must be omitted"
+            assert popup[1] == detail, "Missing dates must be omitted"
     assert tuple(names[k] for k in ("Paper", "cached", "unknown")) == (
         (74, 285, 2) if len(cells) == 361 else (75, 291, 6))
 

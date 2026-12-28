@@ -26,8 +26,12 @@ ERROR = re.compile(r" ERROR\]|generated an exception|Error occurred while (?:ena
                    r"NoClassDefFoundError|NoSuchMethodError|UnsupportedClassVersionError|PLOT AREA CANNOT BE NULL")
 
 
+def rows_of(marker):
+    return re.sub(r"<(?:span [^>]+|/span|/?b)>", "", marker["detail"]).split("<br>")
+
+
 def plot_id(marker):
-    owner, plot, *_ = marker["detail"].split("<br>")
+    owner, plot, *_ = rows_of(marker)
     assert owner == "Owner: " + marker["label"]
     assert re.fullmatch(r"Plot: -?\d+;-?\d+", plot)
     return plot.removeprefix("Plot: ")
@@ -88,7 +92,7 @@ class Session:
                                             text=True)
             try:
                 self.wait(lambda: "Done (" in self.log() and " POI marker" in self.log()
-                          and " shape marker" in self.log(), f"Paper {self.build} {phase}", 300)
+                          and " shape marker" in self.log(), f"Paper {self.build} {phase}", 420)
                 assert f"Paper version 26.4.1-{self.build}-" in self.log()
                 yield
             finally:
@@ -358,7 +362,7 @@ class Session:
                 def dates(data):
                     values = []
                     for layer in ("poimarkers", "shapemarkers"):
-                        rows = next(iter(data[layer]["markers"].values()))["detail"].split("<br>")[2:]
+                        rows = rows_of(next(iter(data[layer]["markers"].values())))[2:]
                         assert len(rows) in (1, 2)
                         for label, row in zip(("First played", "Last seen"), rows):
                             assert re.fullmatch(label + r": \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", row)

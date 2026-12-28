@@ -211,15 +211,16 @@ public class MarkerTest
         var uuid = UUID.randomUUID();
         var unknown = Owner.of(uuid, null, 0, 0, dates);
         assertEquals("Unknown owner", unknown.label());
-        assertEquals("Owner: Unknown owner<br>Plot: -1;0",
+        assertEquals(MarkerData.popup("Owner: <b>Unknown owner</b><br>Plot: -1;0"),
                 new MarkerData(cell(-1, 0).plot(), 0, 63, 0, unknown).detail());
         var player = Owner.of(uuid, ".Test&<name>", 86_400_000, 0, dates);
         assertEquals(".Test&<name>", player.label());
         assertEquals("1970-01-02", player.first());
         var plot = new MarkerData(cell(-1, 0).plot(), 0, 63, 0, player);
-        assertEquals("Owner: .Test&amp;&lt;name&gt;<br>Plot: -1;0<br>First played: 1970-01-02", plot.detail());
+        assertEquals(MarkerData.popup("Owner: <b>.Test&amp;&lt;name&gt;</b><br>Plot: -1;0<br>First played: 1970-01-02"),
+                plot.detail());
         var seen = Owner.of(uuid, "Steve", 0, 172_800_000, dates);
-        assertEquals("Owner: Steve<br>Plot: 1;2<br>Last seen: 1970-01-03",
+        assertEquals(MarkerData.popup("Owner: <b>Steve</b><br>Plot: 1;2<br>Last seen: 1970-01-03"),
                 new MarkerData(cell(1, 2).plot(), 0, 63, 0, seen).detail());
     }
 

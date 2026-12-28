@@ -18,14 +18,14 @@ This repository owns the standalone plugin. It requires no 1MB-Library or BlueMa
 
 ## Compatibility
 
-- Release: `2.0.6` build `039`
+- Release: `2.0.6` build `040`
 - Paper 26.4.1 build 91 BETA with `io.papermc.paper:paper-api:26.4.1.build.91-beta`
 - Compatibility runtime on Paper 26.4.1 build 90 BETA
 - Installed Oracle JDK 25 for Gradle and Java 25 bytecode, Oracle JDK 27 for tests and Paper
 - Required BlueMap 5.31 and patched PlotSquared 7.6.1 Premium PR4993 with EngineHub WorldEdit
 - Optional Multiverse-Core 5.9.0 for world loading
 
-See [runtime pins and verification](docs/releases/2.0.6-build-039-paper-26.4.1-beta.md),
+See [runtime pins and verification](docs/releases/2.0.6-build-040-paper-26.4.1-beta.md),
 [26.4 history](docs/releases/2.0.4-build-036-paper-26.4-alpha.md) and
 [26.3 history](docs/releases/2.0.4-build-035-paper-26.3-stable.md).
 
@@ -73,7 +73,7 @@ override restrictions.
 The shaded plugin jar is written to:
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.6-039-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar
 ```
 
 Release version, build number, Java target, Paper target, API build, channel,

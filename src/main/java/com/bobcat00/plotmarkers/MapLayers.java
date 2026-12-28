@@ -23,6 +23,14 @@ record MapLayers(Map<String, MarkerSet> sets, MarkerSet pois, MarkerSet shapes, 
         return publish(Map.of("", layers), Map.of()) ? layers : null;
     }
 
+    static boolean available(Map<String, MarkerSet> sets, MapLayers old)
+    {
+        MarkerSet pins = sets.get("poimarkers");
+        MarkerSet borders = sets.get("shapemarkers");
+        return (pins == null || old != null && pins == old.pois)
+                && (borders == null || old != null && borders == old.shapes);
+    }
+
     boolean installed()
     {
         return sets.get("poimarkers") == pois && sets.get("shapemarkers") == shapes;
@@ -44,8 +52,10 @@ record MapLayers(Map<String, MarkerSet> sets, MarkerSet pois, MarkerSet shapes, 
             {
                 MapLayers layers = entry.getValue();
                 MapLayers old = previous.get(entry.getKey());
-                MarkerSet oldPins = old == null ? null : old.pois;
-                MarkerSet oldShapes = old == null ? null : old.shapes;
+                MarkerSet oldPins = layers.sets.get("poimarkers");
+                MarkerSet oldShapes = layers.sets.get("shapemarkers");
+                if (oldPins != null && (old == null || oldPins != old.pois)) return false;
+                if (oldShapes != null && (old == null || oldShapes != old.shapes)) return false;
                 if (!layers.swap("poimarkers", oldPins, layers.pois)) return false;
                 undo.add(() -> layers.swap("poimarkers", layers.pois, oldPins));
                 if (!layers.swap("shapemarkers", oldShapes, layers.shapes)) return false;
