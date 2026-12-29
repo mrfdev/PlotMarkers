@@ -90,7 +90,7 @@ migration, bad settings, icon failures, grouping, holes, marker identity,
 ownership and reconciliation. Results are in `build/test-results/test/`
 and `build/reports/tests/test/`.
 
-Only use `build/libs/1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar` at runtime.
+Only use `build/libs/1MB-PlotMarkers-v2.0.7-041-j25-26.4.1.jar` at runtime.
 The thin variant omits the relocated BMUtils and bStats libraries.
 Use `./gradlew --no-daemon --offline docsCheck verifyReleaseDependencies`
 for documentation and dependency checks without compiling. The full build
@@ -104,8 +104,8 @@ and check the supplied checksum file without regenerating it.
 
 ```sh
 cd build/libs
-shasum -a 256 -c 1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar.sha256
-unzip -p 1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
+shasum -a 256 -c 1MB-PlotMarkers-v2.0.7-041-j25-26.4.1.jar.sha256
+unzip -p 1MB-PlotMarkers-v2.0.7-041-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
 ```
 
 ## Isolated populated fixture
@@ -123,8 +123,14 @@ python3 -B scripts/fixture.py "$PAPER91" --paper-build 91
 python3 -B scripts/smoke-test.py --paper-build 90 --failure-paths
 python3 -B scripts/smoke-test.py --paper-build 91 --failure-paths
 python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode no-multiverse
-python3 -B scripts/smoke-test.py --paper-build 91 --without-multiverse --runs 1 --map-options
+python3 -B scripts/smoke-test.py --paper-build 91 --without-multiverse --runs 1 --map-options --display-browser
 ```
+
+On a storage-constrained Mac, pass `--compact` to `fixture.py`. This retains all
+claims and local identity records while restricting the builders terrain, POI
+and entity regions to the four central regions around the test view. The
+copied world input is capped at 128 MiB. Keep at least 2 GiB free before
+preparing a compact fixture. The default continues to use the whole test world.
 
 Pass `--baseline` with a private prior run's `markers.json` to compare
 content independent of internal keys and polygon order. For unlabeled
@@ -132,7 +138,7 @@ popups from older builds, compare geometry and styles separately from the
 new owner and date checks.
 For fresh retries use `--suffix` when preparing and pass the new directory as
 the first smoke-test argument. Each fixture has a unique name under
-`servers/Paper-26.4.1-beta-040-<build>-<mode>`. The populated 90/91 port ranges
+`servers/Paper-26.4.1-beta-041-<build>-<mode>`. The populated 90/91 port ranges
 are 28800–28803 and 28820–28823 for game, disabled query, disabled RCON and
 BlueMap, respectively. Add 4 for the local world loader without Multiverse,
 8 for synthetic gameplay, or 12 for map plugin coexistence. The launcher
@@ -152,12 +158,24 @@ The alternate loader uses `servers/upgrade-034/fixture-world-loader/`.
 Repeat the alternate loader commands for #90 with `PAPER90`. The
 `--map-options` check adds a temporary second map definition, verifies
 custom height, line and fill styles, anchors and map-specific icon bytes,
-tests an unknown map ID and restores the original settings.
-Keep evidence under ignored `servers/verification-040/`. For a manual console
+tests an unknown map ID and restores the original settings. It also checks
+each layer on its own, all layers off, world disabled, failed reloads, custom
+titles, visibility, camera distances, privacy and merged properties. For the
+361-cell alternate loader fixture, `--display-browser` uses installed
+Chrome and Playwright on each build with the same
+`NODE_PATH` as the gameplay checks below. It opens fresh 1280×900 and
+390×844 sessions, turns on the initially hidden pins, opens the center
+popup, checks the text and viewport bounds and verifies distant fade.
+
+Run `python3 -B scripts/verify-markers.py --full` after both builds have stopped.
+It compares saved snapshots against local PlotSquared storage, checks holes
+and ownership, and checks the private merged snapshot from the browser runs.
+Keep the fixture databases, provider JARs and snapshots in place for this step.
+Keep evidence under ignored `servers/verification-041/`. For a manual console
 use `./scripts/start-test-server.sh` on a prepared #91 fixture only, or pass
 a verified fixture path. Exit with `stop`.
 
-See the [current release evidence](releases/2.0.6-build-040-paper-26.4.1-beta.md)
+See the [current release evidence](releases/2.0.7-build-041-paper-26.4.1-beta.md)
 and [previous 26.4 record](releases/2.0.4-build-036-paper-26.4-alpha.md).
 
 ## Coexistence and synthetic gameplay
@@ -204,9 +222,12 @@ empty result after a reload and in the stopped SQLite database. Use
 `--merged-delete base` on #90 to repeat the original failure case and
 `--merged-delete second` on #91 to delete from the other cell. The
 full two-player scenario deletes from the base on both Paper builds.
+The two-player run also enables one private pin on a real merge, sets,
+renames and removes a PlotSquared alias, reloads BlueMap, and restores normal
+per-cell pins before unlink and transfer.
 The gameplay client supports only
 these two fixed loopback ports and the 26.4.1 test protocol. It does not need
-player credentials. Check the [release record](releases/2.0.6-build-040-paper-26.4.1-beta.md)
+player credentials. Check the [release record](releases/2.0.7-build-041-paper-26.4.1-beta.md)
 for executed coverage and limitations.
 
 ## Verify saved markers

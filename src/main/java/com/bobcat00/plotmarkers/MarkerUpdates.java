@@ -42,10 +42,11 @@ final class MarkerUpdates
     private final Config config;
     private final Map<String, List<MapLayers>> maps;
     private final MarkerIndex index = new MarkerIndex();
-    private final Map<UUID, Owner> owners = new HashMap<>();
+    private final Map<String, Map<UUID, Owner>> owners = new HashMap<>();
     private final OwnerNames names;
     private final SimpleDateFormat dates;
     private Iterator<Plot> initial;
+    private int aliasTicks;
 
     MarkerUpdates(PlotAreaManager areas, Logger logger, Config config, Map<String, List<MapLayers>> maps,
                   OwnerNames names)
@@ -75,7 +76,7 @@ final class MarkerUpdates
 
     void refreshOwner(UUID uuid)
     {
-        owners.remove(uuid);
+        owners.values().forEach(cache -> cache.remove(uuid));
         for (PlotArea area : areas.getAllPlotAreas())
         {
             if (maps.containsKey(area.getWorldName()))
@@ -88,6 +89,14 @@ final class MarkerUpdates
     void tick()
     {
         long started = System.nanoTime();
+        if (initial == null && ++aliasTicks == 10)
+        {
+            aliasTicks = 0;
+            index.checkAliases(32, key -> {
+                Plot plot = owned(key);
+                return plot == null ? null : Objects.toString(plot.getAlias(), "");
+            });
+        }
         do
         {
             Key key = index.poll();
@@ -107,8 +116,8 @@ final class MarkerUpdates
                         initial = null;
                         maps.forEach((world, layers) -> {
                             MapLayers map = layers.getFirst();
-                            logCount(world, map.pois().getMarkers().size(), "POI");
-                            logCount(world, map.shapes().getMarkers().size(), "shape");
+                            logCount(world, map.pinCount(), "POI");
+                            logCount(world, map.outlineCount(), "shape");
                         });
                     }
                     owners.clear();
@@ -192,12 +201,18 @@ final class MarkerUpdates
         Location top = plot.getTopAbs();
         Location bottom = plot.getBottomAbs();
         double y = settings.y() == null ? ((double) top.getY() + bottom.getY()) / 2 : settings.y();
-        Owner owner = owners.computeIfAbsent(plot.getOwnerAbs(), uuid -> {
+        var cache = owners.computeIfAbsent(plot.getWorldName(), ignored -> new HashMap<>());
+        Owner owner = cache.computeIfAbsent(plot.getOwnerAbs(), uuid -> {
+            var privacy = settings.privacy();
+            if (!privacy.ownerName() && !privacy.firstPlayed() && !privacy.lastSeen())
+                return new Owner(uuid, null, null, null);
             OfflinePlayer player = Bukkit.getOfflinePlayer(uuid);
-            return Owner.of(uuid, names.resolve(uuid, player.getName()), player.getFirstPlayed(), player.getLastSeen(), dates);
+            return Owner.of(uuid, privacy.ownerName() ? names.resolve(uuid, player.getName()) : null,
+                    privacy.firstPlayed() ? player.getFirstPlayed() : 0, privacy.lastSeen() ? player.getLastSeen() : 0, dates);
         });
         return new MarkerData(key(plot), ((double) top.getX() + bottom.getX() + 1) / 2,
-                y, ((double) top.getZ() + bottom.getZ() + 1) / 2, owner);
+                y, ((double) top.getZ() + bottom.getZ() + 1) / 2, owner,
+                settings.privacy().alias() ? plot.getAlias() : "");
     }
 
     private static ShapeMarkers.Grid grid(Plot plot)

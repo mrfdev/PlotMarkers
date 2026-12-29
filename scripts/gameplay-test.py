@@ -197,6 +197,54 @@ class Session:
                        cwd=self.results, check=True, timeout=100)
         self.checks.append("browser icon and owner popup")
 
+    def merged_display(self, player):
+        config = self.work / "plugins/PlotMarkers/config.yml"
+        original = config.read_bytes()
+        private = original + b"""
+    one-pin-per-merge: true
+    show-owner-name: false
+    show-first-played: false
+    show-last-seen: false
+    show-alias: true
+"""
+
+        def expect(alias):
+            def changed():
+                data = self.layers()
+                if not data:
+                    return False
+                pins, shapes = (data[key]["markers"] for key in ("poimarkers", "shapemarkers"))
+                if set(pins) != {":1:1"} or set(shapes) != {"shape::1:1:0"}:
+                    return False
+                if pins[":1:1"]["position"] != {"x": 52, "y": 63, "z": 52}:
+                    return False
+                expected = ["Plot: 1;1"] + (["Alias: " + alias] if alias else []) + ["Merged plots: 2"]
+                return all(m["label"] == "Plot 1;1" and rows_of(m) == expected
+                           for m in [pins[":1:1"], shapes["shape::1:1:0"]])
+            self.wait(changed, "private merged pin and outline, alias " + (alias or "absent"), 25)
+
+        try:
+            config.write_bytes(private)
+            self.command("plotmarkers check", "Check passed.")
+            self.command("plotmarkers reload", "Reload complete.")
+            expect("")
+            self.command("plotmarkers status", "Pins: 1, outlines: 1")
+            self.move(player, 50)
+            for alias in ("Garden", "Orchard"):
+                player.command("plot alias set " + alias)
+                expect(alias)
+            self.command("bluemap reload", "BlueMap reloaded!")
+            self.command("plotmarkers status")
+            self.wait(lambda: "Created 1 POI marker for builders." in self.log().split("BlueMap reloaded!")[-1],
+                      "merged privacy settings rebound after BlueMap reload")
+            expect("Orchard")
+            player.command("plot alias remove")
+            expect("")
+        finally:
+            config.write_bytes(original)
+        self.command("plotmarkers reload", "Reload complete.")
+        self.markers({"1;1": OWNER, "2;1": OWNER}, {"1;1": OWNER})
+
     def exercise(self, browser):
         first = {"1;1": OWNER}
         both = {**first, "2;1": OWNER}
@@ -253,6 +301,7 @@ class Session:
             merged = self.markers(both, first)
             ring = next(iter(merged["shapemarkers"]["markers"].values()))["shape"]
             assert max(p["x"] for p in ring) - min(p["x"] for p in ring) == 206
+            self.merged_display(user)
             self.move(user, 155)
             self.send(user, "plot unlink false", b"unlinked")
             self.markers(both, both)

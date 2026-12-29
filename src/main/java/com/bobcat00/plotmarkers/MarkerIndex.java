@@ -3,6 +3,7 @@
 
 package com.bobcat00.plotmarkers;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,7 +20,22 @@ final class MarkerIndex
 
     private final LinkedHashMap<Key, Group> drawn = new LinkedHashMap<>();
     private final LinkedHashSet<Key> pending = new LinkedHashSet<>();
+    private final LinkedHashMap<Key, String> aliases = new LinkedHashMap<>();
     private int deletionChecks;
+
+    // PlotSquared 7.6.1 has no alias-change event. Rotate only opted-in cells.
+    void checkAliases(int limit, java.util.function.Function<Key, String> current)
+    {
+        int count = Math.min(aliases.size(), limit);
+        for (int i = 0; i < count; i++)
+        {
+            var entry = aliases.firstEntry();
+            Key key = entry.getKey();
+            aliases.putLast(key, entry.getValue());
+            String value = current.apply(key);
+            if (value == null || !entry.getValue().equals(MarkerData.safeAlias(value))) request(key);
+        }
+    }
 
     void request(Key key)
     {
@@ -77,19 +93,37 @@ final class MarkerIndex
         if (cells.isEmpty()) return;
 
         Group group = new Group(cells, "shape:" + cells.getFirst().id() + ":", shapes.size());
+        MarkerData base = plots.getFirst();
+        boolean single = settings.markers().enabled() && settings.onePinPerMerge() && plots.size() > 1
+                && plots.stream().allMatch(p -> base.owner().uuid().equals(p.owner().uuid()));
+        MarkerData position = single ? interiorCell(plots) : null;
         for (MarkerData plot : plots)
         {
             pending.remove(plot.plot());
             drawn.put(plot.plot(), group);
+            if (settings.privacy().alias()) aliases.put(plot.plot(), plot.alias());
+            if (!settings.markers().enabled()) continue;
             for (MapLayers map : maps)
             {
-                map.pois().put(plot.plot().id(), PoiMarkers.create(plot, settings, map.iconUrl()));
+                if (single && plot != base) map.pois().remove(plot.plot().id());
+                else map.pois().put(plot.plot().id(), PoiMarkers.create(plot, single ? position : plot,
+                        single ? plots.size() : 1, settings, map.iconUrl()));
             }
         }
         for (int i = 0; i < shapes.size(); i++)
         {
             for (MapLayers map : maps) map.shapes().put(group.prefix() + i, shapes.get(i));
         }
+    }
+
+    // The centroid itself may be in a road, a concavity or a hole. Use a real cell's
+    // center and height, retaining the northernmost/westernmost base as the stable ID.
+    private static MarkerData interiorCell(List<MarkerData> plots)
+    {
+        double x = plots.stream().mapToDouble(MarkerData::centerX).average().orElseThrow();
+        double z = plots.stream().mapToDouble(MarkerData::centerZ).average().orElseThrow();
+        return plots.stream().min(Comparator.comparingDouble(p ->
+                Math.hypot(p.centerX() - x, p.centerZ() - z))).orElseThrow();
     }
 
     private void removeGroup(Key key, Set<Key> retained, List<MapLayers> maps)
@@ -99,9 +133,10 @@ final class MarkerIndex
         for (Key member : previous.cells())
         {
             drawn.remove(member);
+            aliases.remove(member);
             if (!retained.contains(member))
             {
-                for (MapLayers map : maps) map.pois().remove(member.id());
+                for (MapLayers map : maps) if (map.pois() != null) map.pois().remove(member.id());
                 // Recheck remaining members after unlink/split, or drop them after a merged delete.
                 request(member);
             }

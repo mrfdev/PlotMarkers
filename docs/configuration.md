@@ -1,6 +1,6 @@
 # Configuration
 
-PlotMarkers prepares `plugins/PlotMarkers/config.yml` after the startup delay. It detects PlotSquared plot worlds and adds missing per-world defaults without overwriting existing settings. Complete files stay byte-identical. Missing defaults are saved with an atomic file replacement.
+PlotMarkers prepares `plugins/PlotMarkers/config.yml` after the startup delay. It detects PlotSquared plot worlds and adds missing per-world defaults without overwriting existing settings. New world sections include display and privacy options. On upgrades, a complete 2.0.6 file stays byte-identical. Add the options below to each world you want to change. Missing defaults are saved with an atomic file replacement.
 
 ## Example
 
@@ -15,6 +15,14 @@ worlds:
     y: 63
     fill-color: "#3388ff"
     fill-opacity: 0.1
+    one-pin-per-merge: true
+    markers-title: "Properties"
+    markers-max-distance: 800
+    outlines-default-hidden: true
+    show-owner-name: false
+    show-first-played: false
+    show-last-seen: false
+    show-alias: false
 ```
 
 Quote colors so YAML preserves the leading `#`. Use unquoted booleans and numbers.
@@ -48,6 +56,18 @@ worlds:
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `enabled` | `true` | Set to `false` to skip this world, including map matching and icon loading. |
+| `markers-enabled` | `true` | Publish clickable plot pins. |
+| `outlines-enabled` | `true` | Publish plot boundaries. |
+| `one-pin-per-merge` | `false` | Combine a single owner's merged cells into one pin. |
+| `markers-title` / `outlines-title` | `Plots` / `Shapes` | Layer names in the map menu. Use 1–64 plain characters without angle brackets. |
+| `markers-default-hidden` / `outlines-default-hidden` | `false` | Start the layer switched off for new viewers. BlueMap can remember the viewer's choice. |
+| `markers-min-distance` / `outlines-min-distance` | `0` | Closest camera distance in blocks. |
+| `markers-max-distance` / `outlines-max-distance` | `10000000` | Furthest camera distance in blocks. |
+| `show-owner-name` | `true` | Include owner names on pins and outlines. Turning this off uses plot IDs for labels. |
+| `show-first-played` | `true` | Include the player's first recorded visit to the server. |
+| `show-last-seen` | `true` | Include the player's most recent recorded visit. |
+| `show-alias` | `false` | Add a plain-text PlotSquared alias to the popup. Player-supplied aliases can identify owners. |
 | `override-y` | `true` | Uses the configured `y` value for marker height. If `false`, PlotMarkers uses the average plot height. |
 | `y` | `63` | Marker height when `override-y` is enabled. Normally set this to one block above the plot surface. |
 | `bluemap-map-id` | empty | Optional map ID as reported by BlueMap on startup. See [map matching](#bluemap-map-id-matching). |
@@ -64,7 +84,19 @@ At startup, an invalid date format, color, opacity, line width or mistyped setti
 
 ## Marker Sets
 
-For each configured world with a matching BlueMap map, the **Plots** layer shows a POI marker for each owned cell. The **Shapes** layer shows plot borders and merged outlines.
+By default, each claimed cell gets a pin and each property gets an outline. Renaming a layer leaves its BlueMap ID (`poimarkers` or `shapemarkers`) intact. Turning off both layers has the same display effect as disabling the world. The plugin leaves other plugins' layers alone.
+
+With `one-pin-per-merge`, the pin keeps the base plot ID. Its position is the center of the claimed cell nearest the group's average position, so it stays out of holes and roads. The popup includes the cell count. If owners differ, each cell keeps its pin and the outline says **Multiple owners**. Hiding names does not change this decision.
+
+For crowded maps, try `markers-max-distance: 800` and `outlines-max-distance: 1500`. BlueMap fades pins and outlines as the camera moves. Each layer needs finite values satisfying `0 <= min < max <= 10000000`. These are camera distances in blocks, independent of screen size.
+
+## Privacy
+
+**Hidden layers still send marker data to browsers.** To remove information from BlueMap's marker response, use the four `show-*` settings independently. For a plot-ID-only map, set all four to `false`, as in the example. Disabled layers are omitted. UUIDs are used internally for ownership and never displayed. Other plugins can publish their own information.
+
+Aliases supplement plot IDs. PlotMarkers escapes HTML, filters control and formatting characters, limits aliases to 64 Unicode code points and suppresses UUID-like values. It checks up to 32 alias-enabled cells every 10 ticks. Renames and removals can take a full pass plus BlueMap's cache delay to appear. A merged pin uses the base cell's alias.
+
+Run `/plotmarkers check` and `/plotmarkers reload` and verify the result in a fresh browser session. A rejected reload preserves the previous settings, including previously visible information. During startup a mistyped boolean value for a privacy setting falls back to `false`. A missing key uses its documented default. Changes cannot recall data already fetched by visitors.
 
 ## Custom Icons
 

@@ -4,11 +4,11 @@
 
 BlueMap is required. PlotMarkers creates BlueMap marker sets and stores marker data in BlueMap's runtime marker API.
 
-The **Plots** layer contains a pin for each claimed cell. The **Shapes** layer traces the borders of individual and merged plots.
+By default, the **Plots** layer contains a pin for each claimed cell. The **Shapes** layer traces the borders of individual and merged plots.
 
 See [BlueMap map matching](configuration.md#bluemap-map-id-matching) for how PlotMarkers chooses maps for each PlotSquared world.
 
-The standalone plugin owns only its `poimarkers` and `shapemarkers` sets. At startup it skips a map if another plugin owns either ID. It detaches only the objects it installed. Individual marker IDs distinguish area and both coordinates. Links to old individual IDs may need updating. Never enable another PlotMarkers implementation at the same time.
+The standalone plugin owns only its `poimarkers` and `shapemarkers` sets. At startup it skips a map if another plugin owns a requested ID. A disabled layer does not reserve its ID. It detaches only the objects it installed. Individual marker IDs distinguish area and both coordinates. Links to old individual IDs may need updating. Never enable another PlotMarkers implementation at the same time.
 
 Use [the admin commands](commands.md) to check and apply PlotMarkers settings. A BlueMap reload also rebuilds the layers. If you change BlueMap's own map definitions, let BlueMap finish loading them before checking the new map IDs.
 
@@ -30,7 +30,9 @@ The event handlers queue addresses for a main-thread check against currently own
 
 PlotSquared supplies the owner's UUID for each cell. PlotMarkers prefers the name from Paper's local player records. If that name is missing, it uses a unique match for the UUID from PlotSquared's local `user_cache.db`. The cache is read-only. Missing or ambiguous matches display **Unknown owner**. This lookup uses no external identity service.
 
-Paper supplies **First played** and **Last seen** independently. Unavailable dates are omitted. If a merged group contains different owner UUIDs, its outline says **Multiple owners**. The individual pins retain each cell's owner details.
+Paper supplies **First played** and **Last seen** independently. Unavailable dates are omitted. If a merged group contains different owner UUIDs, its outline says **Multiple owners**. The individual pins follow the [world’s privacy settings](configuration.md#privacy).
+
+PlotSquared 7.6.1 exposes aliases through `Plot.getAlias()` without a dedicated change event. When enabled, PlotMarkers checks a rotating subset of the displayed cells on the main thread. A change reuses the normal marker update queue.
 
 ## Multiverse-Core
 

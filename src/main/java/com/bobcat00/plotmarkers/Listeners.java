@@ -236,7 +236,9 @@ public final class Listeners implements Listener
             String id = target.map().getId();
             var sets = target.map().getMarkerSets();
             MapLayers old = installed().get(id);
-            if (!MapLayers.available(sets, old))
+            var settings = plan.config().worlds().get(target.world());
+            MapLayers candidate = MapLayers.stage(sets, target.iconUrl(), settings.markers(), settings.outlines());
+            if (!candidate.available(old))
             {
                 plan.problems().add("Marker set ID already in use on " + id + ". Skipping this map.");
                 continue;
@@ -246,7 +248,6 @@ public final class Listeners implements Listener
                 requester.sendMessage(target.mapping());
                 continue;
             }
-            MapLayers candidate = MapLayers.stage(sets, target.iconUrl());
             layers.put(id, candidate);
             bindings.computeIfAbsent(target.world(), ignored -> new ArrayList<>()).add(candidate);
         }
@@ -261,7 +262,7 @@ public final class Listeners implements Listener
             finish("Check passed. No files or layers changed.");
             return;
         }
-        if (layers.isEmpty())
+        if (layers.isEmpty() && (!plan.problems().isEmpty() || plan.config().worlds().isEmpty()))
         {
             reject(plan.problems().isEmpty() ? "No usable maps." : String.join(" ", plan.problems()));
             return;
@@ -303,14 +304,14 @@ public final class Listeners implements Listener
                 // A world may be visible on multiple maps. Count its plots just once.
                 if (detected.add(target.world()))
                 {
-                    pins += layers.pois().getMarkers().size();
-                    outlines += layers.shapes().getMarkers().size();
+                    pins += layers.pinCount();
+                    outlines += layers.outlineCount();
                 }
             }
         }
         boolean starting = generation != revision.get() || delay > 0 || mode == Mode.START
                 || waitUntil != 0 && waitUntil - System.nanoTime() > 0;
-        String state = starting ? "loading" : maps == 0 ? "failed"
+        String state = starting ? "loading" : active != null && installed().isEmpty() ? "disabled" : maps == 0 ? "failed"
                 : maps < installed().size() || !active.plan().problems().isEmpty() ? "partial" : "ready";
         sender.sendMessage("Markers: " + state + (mode == Mode.RELOAD ? " (reload in progress)" : ""));
         sender.sendMessage("Active worlds: " + detected.size() + ", maps: " + maps);

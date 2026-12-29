@@ -1,5 +1,14 @@
 # PlotMarkers changelog
 
+## 2.0.7 build 041 · 2026-12-29
+
+[Local release record](docs/releases/2.0.7-build-041-paper-26.4.1-beta.md) · [Display and privacy settings](docs/configuration.md#marker-sets)
+
+- Combine a merged property's pins when all cells have the same owner. Keep its base ID and place the pin on an owned cell, including properties with holes.
+- Enable worlds, pins and outlines separately. Customize each layer's name, starting visibility and camera distance range without changing layer IDs.
+- Hide owner names and either date independently on both layers. Optionally show escaped PlotSquared aliases and refresh renames and removals.
+- Keep existing settings and default marker output. Report intentionally disabled maps through `/plotmarkers status`.
+
 ## 2.0.6 build 040 · 2026-12-28
 
 [Local release record](docs/releases/2.0.6-build-040-paper-26.4.1-beta.md) · [Roadmap](TODO.md)

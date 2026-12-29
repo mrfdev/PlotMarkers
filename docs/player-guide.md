@@ -6,14 +6,14 @@ PlotMarkers shows plot information on BlueMap. When you open the server map, you
 
 ## How Players Use It
 
-Open BlueMap and look for the marker sets named `Plots` and `Shapes`.
+Open BlueMap and look for the plot layers. Their default names are `Plots` and `Shapes`. Worlds can have different names, starting visibility and zoom ranges.
 
 - `Plots` shows clickable markers near the center of plots.
 - `Shapes` shows plot borders and merged plot outlines.
 
-Click a pin to see **Owner** and **Plot**. **First played** and **Last seen** appear only when the server has those dates. They describe the player's activity on the server.
+Click a pin to see the plot ID. Depending on the world, you may also see an owner name, plot alias and dates. **First played** and **Last seen** refer to the player's activity on the server.
 
-A merged plot has a pin for each claimed cell. If the outline says **Multiple owners**, select a pin to see who owns that cell.
+A merged property may have one pin with its base plot ID and cell count. If the outline says **Multiple owners**, each cell keeps its own pin. Zoom in or out if the pins have faded.
 
 ## Available Features
 

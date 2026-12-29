@@ -12,9 +12,18 @@ record MapLayers(Map<String, MarkerSet> sets, MarkerSet pois, MarkerSet shapes, 
 {
     static MapLayers stage(Map<String, MarkerSet> sets, String iconUrl)
     {
-        MarkerSet pois = MarkerSet.builder().label("Plots").toggleable(true).defaultHidden(false).sorting(0).build();
-        MarkerSet shapes = MarkerSet.builder().label("Shapes").toggleable(true).defaultHidden(false).sorting(1).build();
-        return new MapLayers(sets, pois, shapes, iconUrl);
+        return stage(sets, iconUrl, Config.Layer.MARKERS, Config.Layer.OUTLINES);
+    }
+
+    static MapLayers stage(Map<String, MarkerSet> sets, String iconUrl, Config.Layer pins, Config.Layer borders)
+    {
+        return new MapLayers(sets, layer(pins, 0), layer(borders, 1), iconUrl);
+    }
+
+    private static MarkerSet layer(Config.Layer layer, int order)
+    {
+        return layer.enabled() ? MarkerSet.builder().label(layer.title()).toggleable(true)
+                .defaultHidden(layer.hidden()).sorting(order).build() : null;
     }
 
     static MapLayers attach(Map<String, MarkerSet> sets, String iconUrl)
@@ -23,18 +32,21 @@ record MapLayers(Map<String, MarkerSet> sets, MarkerSet pois, MarkerSet shapes, 
         return publish(Map.of("", layers), Map.of()) ? layers : null;
     }
 
-    static boolean available(Map<String, MarkerSet> sets, MapLayers old)
+    boolean available(MapLayers old)
     {
         MarkerSet pins = sets.get("poimarkers");
         MarkerSet borders = sets.get("shapemarkers");
-        return (pins == null || old != null && pins == old.pois)
-                && (borders == null || old != null && borders == old.shapes);
+        return (pois == null || pins == null || old != null && pins == old.pois)
+                && (shapes == null || borders == null || old != null && borders == old.shapes);
     }
 
     boolean installed()
     {
-        return sets.get("poimarkers") == pois && sets.get("shapemarkers") == shapes;
+        return (pois == null || sets.get("poimarkers") == pois) && (shapes == null || sets.get("shapemarkers") == shapes);
     }
+
+    int pinCount() { return pois == null ? 0 : pois.getMarkers().size(); }
+    int outlineCount() { return shapes == null ? 0 : shapes.getMarkers().size(); }
 
     // MarkerSet.equals compares contents. Replace only the objects we actually own.
     private boolean swap(String key, MarkerSet expected, MarkerSet replacement)
@@ -54,12 +66,19 @@ record MapLayers(Map<String, MarkerSet> sets, MarkerSet pois, MarkerSet shapes, 
                 MapLayers old = previous.get(entry.getKey());
                 MarkerSet oldPins = layers.sets.get("poimarkers");
                 MarkerSet oldShapes = layers.sets.get("shapemarkers");
-                if (oldPins != null && (old == null || oldPins != old.pois)) return false;
-                if (oldShapes != null && (old == null || oldShapes != old.shapes)) return false;
-                if (!layers.swap("poimarkers", oldPins, layers.pois)) return false;
-                undo.add(() -> layers.swap("poimarkers", layers.pois, oldPins));
-                if (!layers.swap("shapemarkers", oldShapes, layers.shapes)) return false;
-                undo.add(() -> layers.swap("shapemarkers", layers.shapes, oldShapes));
+                // Retired layers detach only after the whole generation succeeds.
+                if (layers.pois != null)
+                {
+                    if (oldPins != null && (old == null || oldPins != old.pois)) return false;
+                    if (!layers.swap("poimarkers", oldPins, layers.pois)) return false;
+                    undo.add(() -> layers.swap("poimarkers", layers.pois, oldPins));
+                }
+                if (layers.shapes != null)
+                {
+                    if (oldShapes != null && (old == null || oldShapes != old.shapes)) return false;
+                    if (!layers.swap("shapemarkers", oldShapes, layers.shapes)) return false;
+                    undo.add(() -> layers.swap("shapemarkers", layers.shapes, oldShapes));
+                }
             }
             committed = true;
             return true;
@@ -72,7 +91,7 @@ record MapLayers(Map<String, MarkerSet> sets, MarkerSet pois, MarkerSet shapes, 
 
     void detach()
     {
-        swap("poimarkers", pois, null);
-        swap("shapemarkers", shapes, null);
+        if (pois != null) swap("poimarkers", pois, null);
+        if (shapes != null) swap("shapemarkers", shapes, null);
     }
 }
