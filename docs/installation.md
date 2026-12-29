@@ -28,7 +28,8 @@
    follow the [configuration example](configuration.md#example), check again
    and apply the change with `/plotmarkers reload`.
 5. On BlueMap, select the plot world and enable **Plots** and **Shapes**.
-   Two adjacent plots merged together should show two pins and one outline.
+   With default settings, two merged plots show two pins and one outline.
+   Review [privacy and layer settings](configuration.md#privacy) before sharing the map.
    A world with no claims can show zero of each.
 
 ## Build from source
@@ -41,7 +42,7 @@ validated on each invocation. Rechecking an existing JAR does not require
 a build. Use only this shaded artifact.
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.0.7-041-j25-26.4.1.jar
 ```
 
 ## Deployment target

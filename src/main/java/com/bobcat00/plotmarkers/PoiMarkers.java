@@ -36,13 +36,16 @@ final class PoiMarkers
 
     private PoiMarkers() {}
 
-    static POIMarker create(MarkerData data, Config.WorldSettings settings, String iconUrl)
+    static POIMarker create(MarkerData data, MarkerData position, int cells,
+                            Config.WorldSettings settings, String iconUrl)
     {
         POIMarker marker = POIMarker.builder()
-                .position(data.centerX(), data.y(), data.centerZ())
-                .label(data.owner().label())
-                .detail(data.detail())
+                .position(position.centerX(), position.y(), position.centerZ())
+                .label(data.label(settings.privacy()))
+                .detail(data.detail(settings.privacy(), cells))
                 .build();
+        marker.setMinDistance(settings.markers().minDistance());
+        marker.setMaxDistance(settings.markers().maxDistance());
         if (iconUrl != null)
         {
             marker.setIcon(iconUrl, settings.anchorX(), settings.anchorY());

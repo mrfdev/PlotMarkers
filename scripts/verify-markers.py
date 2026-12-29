@@ -148,11 +148,51 @@ def audit(data, cells, paper, fallback):
     print(f"{len(pins)} pins {dict(names)}, {len(shapes)} outlines, {mixed} mixed, {holes} holes, {segments} edges")
 
 
+def audit_private(data, cells):
+    """Independently verify merged pins against stored claims, including holes and mixed owners."""
+    pins, shapes = (data[key]["markers"] for key in ("poimarkers", "shapemarkers"))
+    remaining_pins, remaining_shapes = set(pins), set(shapes)
+    mixed = holes = 0
+    for group in groups(cells):
+        base = min(group, key=lambda p: (p[1], p[0]))
+        x, z = base
+        shape_id = f"shape::{x}:{z}:0"
+        remaining_shapes.remove(shape_id)
+        shape = shapes[shape_id]
+        owners = {cells[p][0] for p in group}
+        separate = len(owners) > 1
+        holes += len(shape["holes"])
+        mixed += separate
+        for a, b in group if separate else [base]:
+            key = f":{a}:{b}"
+            remaining_pins.remove(key)
+            pin = pins[key]
+            point = pin["position"]
+            assert point["y"] == 63
+            # A hole or road has no owned cell center, even when it contains the centroid.
+            choices = {(a, b)} if separate else group
+            assert (point["x"], point["z"]) in {((cx - 1) * GRID + 52, (cz - 1) * GRID + 52)
+                                                 for cx, cz in choices}
+            expected = f"Plot: {a};{b}"
+            if not separate and len(group) > 1:
+                expected += f"<br>Merged plots: {len(group)}"
+            assert pin["label"] == f"Plot {a};{b}"
+            assert re.fullmatch(r"<span style='[^']+'>" + re.escape(expected) + "</span>", pin["detail"])
+            if not separate:
+                assert shape["label"] == pin["label"] and shape["detail"] == pin["detail"]
+        if separate:
+            assert shape["label"] == "Multiple owners"
+            assert shape["detail"] == f"Multiple owners<br>Merged plots: {len(group)}<br>Select a plot pin for details."
+    assert not remaining_pins and not remaining_shapes and mixed == 1 and holes == 2
+    print(f"PASS {len(pins)} private pins inside owned cells, {len(shapes)} outlines, {mixed} mixed group, {holes} holes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full", action="store_true", help="Require all three populated modes on both builds")
     args = parser.parse_args()
     seen = set()
+    private_builds = set()
     count = 0
     root = SERVERS / ("verification-" + RELEASE["releaseBuild"])
     for path in sorted(root.glob("[0-9]*/summary.json")):
@@ -176,10 +216,16 @@ def main():
             assert hashlib.sha256(canonical).hexdigest() == run["marker_sha256"]
             print(f"Paper #{build} {mode} run {number}", end=" ")
             audit(data, *source)
+            if summary.get("map_options") and number == 1:
+                private = snapshot.with_name("merged-private.json")
+                assert private.resolve() == private
+                audit_private(json.loads(private.read_bytes()), source[0])
+                private_builds.add(build)
             seen.add((build, mode))
             count += 1
     assert count, "No completed smoke test snapshots found"
     if args.full:
+        assert private_builds == set(BUILDS), "Missing private merged snapshot on a Paper build"
         assert seen == {(build, mode) for build in BUILDS for mode in MODES}, "Incomplete fixture matrix"
     print(f"PASS {count} snapshots verified against local identities, ownership and geometry")
 

@@ -82,4 +82,19 @@ public class MarkerPlanTest
         assertTrue(plan.targets().isEmpty());
         assertTrue(plan.problems().contains("Known BlueMap map ids: [builders]"));
     }
+
+    @Test
+    public void disabledWorldsAndUnusedIconsDoNotBlockTheOtherLayer() throws Exception
+    {
+        var plan = check("worlds:\n  dormant: {enabled: false, bluemap-map-id: builders}\n"
+                + "  builders: {markers-enabled: false, custom-icon: gone.png}\n", "builders");
+        assertEquals(List.of(), plan.problems());
+        assertEquals("builders -> builders", plan.targets().getFirst().mapping());
+        for (String flags : List.of("enabled: false", "markers-enabled: false, outlines-enabled: false"))
+        {
+            var off = check("worlds:\n  builders: {" + flags + "}\n", "builders");
+            assertTrue(off.targets().isEmpty());
+            assertTrue(off.problems().isEmpty());
+        }
+    }
 }

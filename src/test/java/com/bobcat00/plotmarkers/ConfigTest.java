@@ -177,4 +177,52 @@ public class ConfigTest
             assertEquals(invalid, Files.readString(file));
         }
     }
+
+    @Test
+    public void malformedPrivacyFlagsDoNotPublishAndBadRangesAreReported() throws Exception
+    {
+        String yaml = """
+                worlds:
+                  private:
+                    show-owner-name: 'false'
+                    show-first-played: 1
+                    show-last-seen: 'true'
+                    show-alias: 9
+                    markers-max-distance: .NaN
+                    outlines-min-distance: 500
+                    outlines-max-distance: 500
+                    markers-title: '<img>'
+                    outlines-title: '   '
+                  public: {}
+                """;
+        Files.writeString(folder().resolve("config.yml"), yaml);
+        var warnings = new ArrayList<String>();
+        var settings = Config.inspect(folder(), Set.of("private", "public"), warnings::add);
+        var restricted = settings.worlds().get("private");
+        assertEquals(new Config.Privacy(false, false, false, false), restricted.privacy());
+        assertEquals(Config.Privacy.DEFAULT, settings.worlds().get("public").privacy());
+        assertEquals("Plots", restricted.markers().title());
+        assertEquals("Shapes", restricted.outlines().title());
+        assertEquals(10_000_000, restricted.markers().maxDistance(), 0);
+        assertEquals(0, restricted.outlines().minDistance(), 0);
+        assertEquals(warnings.toString(), 8, warnings.size());
+        assertEquals(yaml, Files.readString(folder().resolve("config.yml")));
+    }
+
+    @Test
+    public void newWorldGetsDiscoverableDefaultsWithoutRewritingExistingWorldOptions() throws Exception
+    {
+        var path = folder().resolve("config.yml");
+        var settings = load(Set.of("build"));
+        String created = Files.readString(path);
+        assertTrue(created.contains("show-alias: false"));
+        assertTrue(created.contains("one-pin-per-merge: false"));
+        assertTrue(created.contains("markers-default-hidden: false"));
+        assertEquals(Config.Layer.MARKERS, settings.worlds().get("build").markers());
+        assertEquals(Config.Layer.OUTLINES, settings.worlds().get("build").outlines());
+        String legacy = created.replace("    show-owner-name: true\n", "");
+        Files.writeString(path, legacy);
+        assertEquals(settings, load(Set.of("build")));
+        assertEquals(legacy, Files.readString(path));
+    }
 }

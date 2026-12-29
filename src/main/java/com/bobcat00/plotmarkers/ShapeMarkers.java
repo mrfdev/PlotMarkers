@@ -45,16 +45,18 @@ final class ShapeMarkers
     static List<ShapeMarker> create(MarkerData base, Collection<MarkerData> group, Grid grid,
                                     Config.WorldSettings settings)
     {
+        if (!settings.outlines().enabled()) return List.of();
         boolean mixed = group.stream().anyMatch(cell -> !base.owner().uuid().equals(cell.owner().uuid()));
-        String label = mixed ? "Multiple owners" : base.owner().label();
+        String label = mixed ? "Multiple owners" : base.label(settings.privacy());
         String detail = mixed ? "Multiple owners<br>Merged plots: " + group.size()
-                + "<br>Select a plot pin for details." : base.detail();
+                + (settings.markers().enabled() ? "<br>Select a plot pin for details." : "")
+                : base.detail(settings.privacy(), settings.onePinPerMerge() ? group.size() : 1);
         Vector2i[] coordinates = group.stream().map(MarkerData::plot).map(plot -> new Vector2i(plot.x() - 1, plot.z() - 1))
                 .toArray(Vector2i[]::new);
         List<ShapeMarker> shapes = new ArrayList<>();
         for (Cheese part : Cheese.createPlatterFromCells(Vector2d.from(grid.width(), grid.depth()), coordinates))
         {
-            shapes.add(ShapeMarker.builder()
+            ShapeMarker shape = ShapeMarker.builder()
                     .shape(grid.position(part.getShape()), (float) base.y())
                     .holes(part.getHoles().stream().map(grid::position).toArray(Shape[]::new))
                     .label(label)
@@ -63,7 +65,10 @@ final class ShapeMarkers
                     .lineWidth(settings.lineWidth())
                     .fillColor(new Color(settings.fillColor(), settings.fillOpacity()))
                     .lineColor(new Color(settings.lineColor(), settings.lineOpacity()))
-                    .build());
+                    .build();
+            shape.setMinDistance(settings.outlines().minDistance());
+            shape.setMaxDistance(settings.outlines().maxDistance());
+            shapes.add(shape);
         }
         return shapes;
     }

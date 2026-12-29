@@ -7,25 +7,28 @@ This repository owns the standalone plugin. It requires no 1MB-Library or BlueMa
 ## Features
 
 - Creates BlueMap marker sets for configured PlotSquared worlds.
-- Adds a POI marker for each plot.
+- Shows one pin per claimed cell by default, with an option to combine same-owner merges. Pins stay inside irregular properties and outside holes.
 - Adds a shape marker for each base plot, including merged plot outlines.
-- Labels owners and plots, shows available dates and identifies merged properties with multiple owners.
+- Lets each world choose layer titles, initial visibility, camera distance ranges and which layers to publish.
+- Controls owner names, first-played dates and last-seen dates independently. PlotSquared aliases are optional and escaped.
 - Uses trusted local records for owner names. Unknown owners display without a raw UUID.
 - Updates markers when plots are claimed, deleted, merged, unlinked, or transferred.
 - Supports per-world marker height, colors, opacity, line width, BlueMap map ID override, and custom POI icons.
 - Reports marker readiness, counts and pending work in `/plotmarkers status`.
 - Lets admins validate changes with `/plotmarkers check` and rebuild with `/plotmarkers reload` while the current layers remain visible.
 
+For a quieter map, try [one pin per merged property](docs/configuration.md#marker-sets). To remove personal details from the public marker data, use the [privacy settings](docs/configuration.md#privacy) and verify the result after reloading.
+
 ## Compatibility
 
-- Release: `2.0.6` build `040`
+- Release: `2.0.7` build `041`
 - Paper 26.4.1 build 91 BETA with `io.papermc.paper:paper-api:26.4.1.build.91-beta`
 - Compatibility runtime on Paper 26.4.1 build 90 BETA
 - Installed Oracle JDK 25 for Gradle and Java 25 bytecode, Oracle JDK 27 for tests and Paper
 - Required BlueMap 5.31 and patched PlotSquared 7.6.1 Premium PR4993 with EngineHub WorldEdit
 - Optional Multiverse-Core 5.9.0 for world loading
 
-See [runtime pins and verification](docs/releases/2.0.6-build-040-paper-26.4.1-beta.md),
+See [runtime pins and verification](docs/releases/2.0.7-build-041-paper-26.4.1-beta.md),
 [26.4 history](docs/releases/2.0.4-build-036-paper-26.4-alpha.md) and
 [26.3 history](docs/releases/2.0.4-build-035-paper-26.3-stable.md).
 
@@ -73,7 +76,7 @@ override restrictions.
 The shaded plugin jar is written to:
 
 ```text
-build/libs/1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.0.7-041-j25-26.4.1.jar
 ```
 
 Release version, build number, Java target, Paper target, API build, channel,

@@ -7,11 +7,11 @@
 
 ## 2.0.7 · Map display and privacy
 
-- [ ] Offer one pin per merged property. Keep separate pins when ownership differs and position each pin inside its property, including irregular plots with holes.
-- [ ] Add per-world switches for markers, outlines and enabled worlds. Preserve current defaults and stable layer IDs.
-- [ ] Allow custom layer titles, initial visibility and zoom limits. Test hidden layers, crowded maps and mobile screens.
-- [ ] Offer per-world controls for owner names, first-played and last-seen dates. Keep UUIDs private by default and apply privacy choices to both layers.
-- [ ] Optionally display safe, escaped PlotSquared aliases. Preserve plot IDs and handle renames.
+- [x] Offer one pin per merged property. Keep separate pins when ownership differs and position each pin inside its property, including irregular plots with holes.
+- [x] Add per-world switches for markers, outlines and enabled worlds. Preserve current defaults and stable layer IDs.
+- [x] Allow custom layer titles, initial visibility and zoom limits. Test hidden layers, crowded maps and mobile screens.
+- [x] Offer per-world controls for owner names, first-played and last-seen dates. Keep UUIDs private by default and apply privacy choices to both layers.
+- [x] Optionally display safe, escaped PlotSquared aliases. Preserve plot IDs and handle renames.
 
 ## 2.1.0 · Finding plots
 

@@ -5,9 +5,13 @@
 Start with [`/plotmarkers status`](commands.md#reading-status). If the command is unavailable, check the startup log for dependency errors.
 
 1. Wait for loading to finish. Confirm BlueMap and PlotSquared are enabled.
-2. Select the right BlueMap map and enable **Plots** and **Shapes**. A ready world with no claims has zero pins and outlines.
+2. Select the right map and enable the plot layers. Check custom titles and remembered visibility in the menu. Try zooming in and out. A ready world with no claims has zero pins and outlines.
 3. If you expect claims, run `/plotmarkers status` as an admin. Check which maps are active for the plot world. Look for both `[PlotMarkers] Created` totals in the startup log.
 4. Run `/plotmarkers check` to find configuration and map assignment issues. Confirm the world is loaded in PlotSquared.
+
+## Fewer pins or missing details
+
+Check [display and privacy settings](configuration.md#marker-sets) for that world. A merged property can show a single pin. Layers can be disabled or start hidden. If an alias is missing, check `show-alias`, allow a refresh cycle and verify the alias on the base plot. If private details remain after an edit, verify the reload succeeded and check the map in a fresh browser session.
 
 ## No BlueMap Definition For World
 

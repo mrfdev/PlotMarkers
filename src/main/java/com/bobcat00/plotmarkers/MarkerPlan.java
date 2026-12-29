@@ -54,13 +54,14 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
         var images = new HashMap<String, byte[]>();
         for (var entry : new TreeMap<>(config.worlds()).entrySet())
         {
+            if (!entry.getValue().active()) continue;
             String world = entry.getKey();
             if (!worlds.contains(world))
             {
                 problems.add("No loaded PlotSquared area for " + world + ".");
                 continue;
             }
-            String icon = entry.getValue().icon();
+            String icon = entry.getValue().markers().enabled() ? entry.getValue().icon() : "";
             if (!icon.isEmpty() && !images.containsKey(icon))
             {
                 try
@@ -97,12 +98,17 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
         }
         // Never let iteration order decide whose plots appear on a shared map.
         selected.keySet().removeAll(conflicts);
-        OwnerNames names = current.getAsBoolean() ? OwnerNames.load(plotFolder, problems::add) : OwnerNames.EMPTY;
+        Config effective = config;
+        boolean needNames = selected.values().stream()
+                .anyMatch(target -> effective.worlds().get(target.world()).privacy().ownerName());
+        OwnerNames names = needNames && current.getAsBoolean()
+                ? OwnerNames.load(plotFolder, problems::add) : OwnerNames.EMPTY;
         List<Target> targets = new ArrayList<>();
         for (Target target : selected.values())
         {
             if (!current.getAsBoolean()) break;
-            String icon = config.worlds().get(target.world()).icon();
+            var settings = config.worlds().get(target.world());
+            String icon = settings.markers().enabled() ? settings.icon() : "";
             byte[] image = images.get(icon);
             String url = null;
             if (image != null && (mode == Mode.START || mode == Mode.RELOAD && problems.isEmpty()))

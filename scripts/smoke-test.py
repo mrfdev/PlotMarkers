@@ -111,12 +111,15 @@ def main():
     parser.add_argument("--java-home", help="Explicit installed Oracle JDK 27 home (otherwise use the shared JDK resolver)")
     parser.add_argument("--runs", type=int, default=2)
     parser.add_argument("--failure-paths", action="store_true", help="Test failed icon, map and YAML loads on the first run")
+    parser.add_argument("--display-browser", action="store_true", help="Check crowded layers in a fresh desktop and mobile Chrome profile")
     parser.add_argument("--map-options", action="store_true", help="Exercise a second map ID, styles and map fallback")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--coexistence", action="store_true", help="Also require standalone MapHide and BlueMapAddons")
     modes.add_argument("--without-multiverse", action="store_true",
                         help="Expect Multiverse-Core absent in a fixture that loads the plot world separately")
     args = parser.parse_args()
+    if args.display_browser and not (args.map_options and args.without_multiverse):
+        parser.error("--display-browser needs --map-options and --without-multiverse")
     paper_build = args.paper_build
     paper_version = f"{paper_target}-{paper_build}"
     api = f"{paper_target}.build.{paper_build}-{paper_channel}"
@@ -291,6 +294,80 @@ def main():
             assert read_log().count("BlueMap reloaded!") == initial
             check_quit_handlers()
 
+        def check_display():
+            # Compare the public HTTP responses, including the hidden layers and tooltip text.
+            def snapshot(predicate, description):
+                result = None
+
+                def accepted(_):
+                    nonlocal result
+                    try:
+                        with urllib.request.urlopen(base_url + "maps/builders/live/markers.json", timeout=5) as response:
+                            result = json.load(response)
+                    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+                        return False
+                    return isinstance(result, dict) and predicate(result)
+                wait_for(accepted, description, 40)
+                return result
+
+            def apply(options):
+                config.write_bytes(original_config + b"\n" + "".join(
+                    f"    {key.replace('_', '-')}: {value}\n" for key, value in options.items()).encode())
+                diagnostic("check", "Check passed.")
+                diagnostic("reload", "Reload complete.")
+
+            private = dict(show_owner_name="false", show_first_played="false", show_last_seen="false")
+            try:
+                apply(dict(**private, markers_title="Homes", outlines_title="Boundaries",
+                           markers_default_hidden="true", markers_min_distance=30, markers_max_distance=800,
+                           outlines_max_distance=1500))
+                crowded = snapshot(lambda d: d.get("poimarkers", {}).get("label") == "Homes"
+                                   and d.get("shapemarkers", {}).get("label") == "Boundaries",
+                                   "custom layer titles")
+                for name, count, hidden, near, far in [("poimarkers", n_pois, True, 30, 800),
+                                                       ("shapemarkers", n_shapes, False, 0, 1500)]:
+                    layer = crowded[name]
+                    assert layer["defaultHidden"] is hidden and layer["toggleable"]
+                    assert len(layer["markers"]) == count
+                    for marker in layer["markers"].values():
+                        assert (marker["minDistance"], marker["maxDistance"]) == (near, far)
+                        assert re.fullmatch(r"Plot -?\d+;-?\d+|Multiple owners", marker["label"])
+                        assert not re.search(r"Owner:|First played:|Last seen:|Alias:|[0-9a-f]{8}-[0-9a-f]{4}-",
+                                             marker["detail"], re.I)
+                        if marker["label"] != "Multiple owners":
+                            assert re.fullmatch(r"<span style='[^']+'>Plot: -?\d+;-?\d+</span>", marker["detail"])
+                assert set(crowded["poimarkers"]["markers"]) == set(data["poimarkers"]["markers"])
+                print("PASS: privacy fields absent from every marker and outline, distances and IDs intact", flush=True)
+                if args.display_browser:
+                    subprocess.run(["node", str(ROOT / "scripts/marker-browser.cjs"), base_url, "--crowded"],
+                                   cwd=run_dir, check=True, timeout=130)
+                apply(dict(**private, one_pin_per_merge="true"))
+                merged = snapshot(lambda d: 0 < len(d.get("poimarkers", {}).get("markers", {})) < n_pois
+                                  and len(d.get("shapemarkers", {}).get("markers", {})) == n_shapes,
+                                  "one pin per single-owner property")
+                (run_dir / "merged-private.json").write_text(json.dumps(merged, sort_keys=True))
+                assert len(merged["poimarkers"]["markers"]) == n_shapes + 38  # One mixed-owner group of 39.
+                for options, key, count in [(dict(markers_enabled="false"), "shapemarkers", n_shapes),
+                                            (dict(outlines_enabled="false"), "poimarkers", n_pois)]:
+                    apply(dict(**private, **options))
+                    snapshot(lambda d: set(d) == {key} and len(d[key]["markers"]) == count, key + " only")
+                    diagnostic("status", "Markers: ready", f"Pins: {n_pois if key == 'poimarkers' else 0}, "
+                               f"outlines: {n_shapes if key == 'shapemarkers' else 0}")
+                for options in [dict(enabled="false"), dict(markers_enabled="false", outlines_enabled="false")]:
+                    apply(options)
+                    snapshot(lambda d: not d, "all layers intentionally disabled")
+                    diagnostic("status", "Markers: disabled", "Active worlds: 0, maps: 0", "Pins: 0, outlines: 0")
+                for bad in ["show-owner-name: 'false'", "markers-max-distance: -1", "outlines-title: '<b>'"]:
+                    config.write_bytes(original_config + f"\n    {bad}\n".encode())
+                    diagnostic("check", "Check failed:")
+                    diagnostic("reload", "Reload failed:")
+                    diagnostic("status", "Markers: disabled")
+                    snapshot(lambda d: not d, "invalid options keep layers disabled")
+            finally:
+                config.write_bytes(original_config)
+            diagnostic("reload", "Reload complete.")
+            assert markers()[1] == first_marker_digest, "Could not restore original visibility and details"
+
         def check_map_options():
             definitions = fixture / "plugins/BlueMap/maps"
             alias = definitions / "pm_alias.conf"
@@ -418,6 +495,7 @@ def main():
                 reload_map()
                 reload_map()
                 if args.map_options and run == 0:
+                    check_display()
                     check_map_options()
                 if args.failure_paths and run == 0:
                     check_admin_commands()
@@ -493,7 +571,8 @@ def main():
                "artifact": artifact, "artifact_sha256": digest(installed.read_bytes()),
                "poi_markers": n_pois, "shape_markers": n_shapes, "runs": summaries,
                "multiverse_expected": not args.without_multiverse, "mode": mode,
-               "failure_paths": args.failure_paths, "map_options": args.map_options, "database_sha256": original_database,
+               "failure_paths": args.failure_paths, "map_options": args.map_options,
+               "display_browser": args.display_browser, "database_sha256": original_database,
                "player_files": len(original_player_files), "user_database_sha256": original_users}
     (results / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print("PASS: all checks. Evidence:", results, flush=True)

@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -114,12 +115,33 @@ def verify(work, build, mode, *, check_ports=True):
                 probe.bind(("127.0.0.1", number))
 
 
-def prepare(source, build, mode, suffix, plot_database):
+def compact_world(source, destination):
+    """Keep the original claims and player records, but copy terrain only near the test camera."""
+    builders = source / "dimensions/minecraft/builders"
+    central = {f"r.{x}.{z}.mca" for x in (-1, 0) for z in (-1, 0)}
+    files = []
+    for path in source.rglob("*"):
+        if not path.is_file():
+            continue
+        if path.parent.parent == builders and path.parent.name in {"region", "entities", "poi"}:
+            if path.name not in central:
+                continue
+        files.append(path)
+    require(sum(path.stat().st_size for path in files) <= 128 * 1024**2, "Compact world exceeds 128 MiB")
+    for path in files:
+        target = destination / path.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["/bin/cp", "-c", str(path), str(target)], check=True)
+
+
+def prepare(source, build, mode, suffix, plot_database, compact=False):
     require(sys.platform == "darwin", "This copying and network isolation workflow requires macOS")
     require(re.fullmatch(r"[a-z0-9-]*", suffix), "Use a simple fixture suffix")
     name = f"{prefix(build)}-{mode}" + ("-" + suffix if suffix else "")
     work = SERVERS / name
     require(work.resolve() == work and not work.exists(), "Use a fresh fixture name under servers/")
+    if compact:
+        require(shutil.disk_usage(SERVERS).free >= 2 * 1024**3, "Less than 2 GiB free for a compact test")
     work.mkdir(mode=0o700)
 
     def copy(origin, target, digest=None):
@@ -162,7 +184,10 @@ def prepare(source, build, mode, suffix, plot_database):
         for file in ("plugins/PlotSquared/user_cache.db", "usercache.json"):
             copy(SEED / file, file)
         require(not any(f.is_symlink() for f in (SEED / "spawn").rglob("*")), "Linked world data")
-        subprocess.run(["/bin/cp", "-cR", str(SEED / "spawn"), str(work / "spawn")], check=True)
+        if compact:
+            compact_world(SEED / "spawn", work / "spawn")
+        else:
+            subprocess.run(["/bin/cp", "-cR", str(SEED / "spawn"), str(work / "spawn")], check=True)
 
     port = 28800 + BUILDS.index(build) * 20 + MODES.index(mode) * 4
     write("server.properties", f"""server-ip=127.0.0.1
@@ -214,9 +239,10 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=MODES, default="populated")
     parser.add_argument("--plot-database", type=Path, help="Optional offline test storage.db to copy")
     parser.add_argument("--suffix", default="")
+    parser.add_argument("--compact", action="store_true", help="Limit copied builders terrain to the four central regions")
     parser.add_argument("--verify", action="store_true")
     args = parser.parse_args()
     if args.verify:
         verify(args.directory.resolve(), args.paper_build, args.mode)
     else:
-        prepare(args.directory.resolve(), args.paper_build, args.mode, args.suffix, args.plot_database)
+        prepare(args.directory.resolve(), args.paper_build, args.mode, args.suffix, args.plot_database, args.compact)

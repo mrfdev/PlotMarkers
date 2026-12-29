@@ -6,10 +6,34 @@ package com.bobcat00.plotmarkers;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Values shared by the two layers for one physical plot. */
-record MarkerData(Key plot, double centerX, double y, double centerZ, Owner owner)
+record MarkerData(Key plot, double centerX, double y, double centerZ, Owner owner, String alias)
 {
+    private static final Pattern UUID_TEXT = Pattern.compile("(?i)[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}");
+
+    MarkerData(Key plot, double centerX, double y, double centerZ, Owner owner)
+    {
+        this(plot, centerX, y, centerZ, owner, "");
+    }
+
+    MarkerData
+    {
+        alias = safeAlias(alias);
+    }
+
+    static String safeAlias(String value)
+    {
+        if (value == null || value.isBlank()) return "";
+        StringBuilder text = new StringBuilder();
+        value.codePoints().filter(c -> !Character.isISOControl(c) && Character.getType(c) != Character.FORMAT
+                && Character.getType(c) != Character.LINE_SEPARATOR && Character.getType(c) != Character.PARAGRAPH_SEPARATOR)
+                .limit(64).forEach(text::appendCodePoint);
+        String clean = text.toString().strip();
+        return UUID_TEXT.matcher(clean).find() ? "" : clean;
+    }
+
     record Key(String world, String area, int x, int z)
     {
         String id()
@@ -29,11 +53,24 @@ record MarkerData(Key plot, double centerX, double y, double centerZ, Owner owne
         }
     }
 
+    String label(Config.Privacy privacy)
+    {
+        return privacy.ownerName() ? owner.label() : "Plot " + plot.x() + ";" + plot.z();
+    }
+
     String detail()
     {
-        return popup("Owner: <b>" + escape(owner.label()) + "</b><br>Plot: " + plot.x() + ";" + plot.z()
-                + (owner.first() == null ? "" : "<br>First played: " + escape(owner.first()))
-                + (owner.last() == null ? "" : "<br>Last seen: " + escape(owner.last())));
+        return detail(Config.Privacy.DEFAULT, 1);
+    }
+
+    String detail(Config.Privacy privacy, int cells)
+    {
+        return popup((privacy.ownerName() ? "Owner: <b>" + escape(owner.label()) + "</b><br>" : "")
+                + "Plot: " + plot.x() + ";" + plot.z()
+                + (privacy.alias() && !alias.isEmpty() ? "<br>Alias: " + escape(alias) : "")
+                + (cells > 1 ? "<br>Merged plots: " + cells : "")
+                + (!privacy.firstPlayed() || owner.first() == null ? "" : "<br>First played: " + escape(owner.first()))
+                + (!privacy.lastSeen() || owner.last() == null ? "" : "<br>Last seen: " + escape(owner.last())));
     }
 
     // BlueMap otherwise shrinks the label to its longest word, splitting short dates from their labels.

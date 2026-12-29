@@ -1,12 +1,57 @@
-// Optional synthetic gameplay check. The browser has a fresh profile and can only load this fixture.
+// Optional gameplay and crowded-map checks. The browser has a fresh profile and can only load this fixture.
 const assert = require("node:assert/strict")
 const { chromium } = require("playwright")
+
+async function crowdedMap(browser, url, mobile) {
+    const viewport = mobile ? {width: 390, height: 844} : {width: 1280, height: 900}
+    const page = await browser.newPage({viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block"})
+    const errors = []
+    page.on("pageerror", error => errors.push(error.name))
+    await page.route("**/*", route => route.request().url().startsWith(url) ? route.continue() : route.abort())
+    const view = distance => url + "#builders:52:63:52:" + distance + ":0:0:0:0:perspective"
+    await page.goto(view(260))
+    await page.waitForFunction(() => {
+        const sets = window.bluemap?.mapViewer?.markers?.markerSets
+        return sets?.get("poimarkers")?.markers?.size === 361 && sets?.get("shapemarkers")?.markers?.size === 114
+    })
+    const initial = await page.evaluate(() => {
+        const sets = window.bluemap.mapViewer.markers.markerSets
+        return ["poimarkers", "shapemarkers"].map(id => [sets.get(id).data.label, sets.get(id).visible])
+    })
+    assert.deepEqual(initial, [["Homes", false], ["Boundaries", true]])
+    await page.evaluate(() => { window.bluemap.mapViewer.markers.markerSets.get("poimarkers").visible = true })
+    const center = () => window.bluemap.mapViewer.markers.markerSets.get("poimarkers").markers.get(":1:1").element
+    await page.waitForFunction(() => {
+        const node = window.bluemap.mapViewer.markers.markerSets.get("poimarkers").markers.get(":1:1").element
+        return node.isConnected && node.querySelector("img").naturalWidth && +node.parentElement.style.opacity > 0.9
+    })
+    const icon = await (await page.evaluateHandle(center)).asElement().$("img")
+    if (mobile) await icon.tap()
+    else await icon.click()
+    const popup = page.locator(".bm-marker-highlight .bm-marker-poi-label").first()
+    await popup.waitFor({state: "visible"})
+    assert.equal(await popup.innerText(), "Plot: 1;1")
+    const box = await popup.boundingBox()
+    assert.ok(box.width && box.height && box.x >= 0 && box.y >= 0
+        && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height)
+    await page.screenshot({path: mobile ? "crowded-mobile.png" : "crowded-desktop.png"})
+    await page.mouse.click(10, Math.floor(viewport.height / 2))
+    await page.goto(view(1800))
+    await page.waitForFunction(() => {
+        const node = window.bluemap.mapViewer.markers.markerSets.get("poimarkers").markers.get(":1:1").element
+        return node.isConnected && node.parentElement.style.opacity === "0"
+    })
+    assert.deepEqual(errors, [])
+    await page.close()
+    console.log("PASS crowded map, initially hidden pins, private popup and distant fade", viewport)
+}
 
 async function check() {
     const url = process.argv[2]
     const offlineOwner = process.argv[3]
-    if (offlineOwner) assert.ok(["MarkerTester", "MarkerGuest"].includes(offlineOwner))
-    assert.match(url, /^http:\/\/127\.0\.0\.1:288(?:11|31)\/$/)
+    const crowded = offlineOwner === "--crowded"
+    if (offlineOwner && !crowded) assert.ok(["MarkerTester", "MarkerGuest"].includes(offlineOwner))
+    assert.match(url, crowded ? /^http:\/\/127\.0\.0\.1:288(?:07|27)\/$/ : /^http:\/\/127\.0\.0\.1:288(?:11|31)\/$/)
     const browser = await chromium.launch({
         channel: "chrome",
         headless: true,
@@ -14,6 +59,10 @@ async function check() {
                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]
     })
     try {
+        if (crowded) {
+            for (const mobile of [false, true]) await crowdedMap(browser, url, mobile)
+            return
+        }
         const page = await browser.newPage({viewport: {width: 1280, height: 900}, serviceWorkers: "block"})
         await page.route("**/*", route => route.request().url().startsWith(url) ? route.continue() : route.abort())
         const errors = []

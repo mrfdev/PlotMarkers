@@ -38,8 +38,32 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
     static final Config EMPTY = new Config("MM/dd/yy", Map.of());
     private static final Pattern RGB = Pattern.compile("#[0-9a-fA-F]{6}");
 
+    record Privacy(boolean ownerName, boolean firstPlayed, boolean lastSeen, boolean alias)
+    {
+        static final Privacy DEFAULT = new Privacy(true, true, true, false);
+    }
+
+    record Layer(boolean enabled, String title, boolean hidden, double minDistance, double maxDistance)
+    {
+        static final Layer MARKERS = new Layer(true, "Plots", false, 0, 10_000_000);
+        static final Layer OUTLINES = new Layer(true, "Shapes", false, 0, 10_000_000);
+
+        private void addDefaults(ConfigurationSection world, String prefix)
+        {
+            world.set(prefix + "-enabled", enabled);
+            world.set(prefix + "-title", title);
+            world.set(prefix + "-default-hidden", hidden);
+            world.set(prefix + "-min-distance", minDistance);
+            world.set(prefix + "-max-distance", maxDistance);
+        }
+    }
+
     record WorldSettings(Integer y, String mapId, String icon, int anchorX, int anchorY,
-                         int fillColor, float fillOpacity, int lineColor, float lineOpacity, int lineWidth) {}
+                         int fillColor, float fillOpacity, int lineColor, float lineOpacity, int lineWidth,
+                         Privacy privacy, boolean onePinPerMerge, boolean enabled, Layer markers, Layer outlines)
+    {
+        boolean active() { return enabled && (markers.enabled() || outlines.enabled()); }
+    }
 
     static Config load(Path folder, Set<String> detected, Consumer<String> warning)
             throws IOException, InvalidConfigurationException
@@ -89,7 +113,23 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
             if (first) yaml.setComments("worlds", List.of("Markers will be created for each world listed below."));
             for (String name : detected)
             {
+                boolean fresh = !worlds.isSet(name);
                 ConfigurationSection world = section(worlds, name);
+                // Offer new options on first discovery. Keep existing, complete files byte-identical.
+                if (fresh)
+                {
+                    world.set("enabled", true);
+                    Layer.MARKERS.addDefaults(world, "markers");
+                    Layer.OUTLINES.addDefaults(world, "outlines");
+                    world.set("one-pin-per-merge", false);
+                    world.setComments("one-pin-per-merge", List.of("Combine pins only when every cell has the same owner."));
+                    world.setComments("markers-min-distance", List.of("BlueMap camera distances in blocks. Hidden layers are still public."));
+                    world.set("show-owner-name", true);
+                    world.set("show-first-played", true);
+                    world.set("show-last-seen", true);
+                    world.set("show-alias", false);
+                    world.setComments("show-alias", List.of("Aliases are player-supplied and may identify players even when names are hidden."));
+                }
                 changed |= setDefault(world, "override-y", true);
                 changed |= setDefault(world, "y", 63);
                 changed |= setDefault(world, "bluemap-map-id", "");
@@ -127,7 +167,15 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
                         scalar(world, "custom-icon-anchor-x", Integer.class, 0, warning),
                         scalar(world, "custom-icon-anchor-y", Integer.class, 0, warning),
                         color(world, "fill-color", warning), opacity(world, "fill-opacity", 0.1, warning),
-                        color(world, "line-color", warning), opacity(world, "line-opacity", 1.0, warning), width));
+                        color(world, "line-color", warning), opacity(world, "line-opacity", 1.0, warning), width,
+                        new Privacy(flag(world, "show-owner-name", true, warning),
+                                flag(world, "show-first-played", true, warning),
+                                flag(world, "show-last-seen", true, warning),
+                                flag(world, "show-alias", false, warning)),
+                        flag(world, "one-pin-per-merge", false, warning),
+                        flag(world, "enabled", true, warning),
+                        layer(world, "markers", Layer.MARKERS, warning),
+                        layer(world, "outlines", Layer.OUTLINES, warning)));
             }
         }
 
@@ -179,6 +227,39 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
         warning.accept("Invalid " + key + " for " + section.getName()
                 + ". Using " + (fallback.equals("") ? "an empty value" : fallback) + ".");
         return fallback;
+    }
+
+    private static Layer layer(ConfigurationSection world, String prefix, Layer defaults, Consumer<String> warning)
+    {
+        String title = scalar(world, prefix + "-title", String.class, defaults.title(), warning).strip();
+        if (title.isBlank() || title.codePointCount(0, title.length()) > 64 || title.contains("<")
+                || title.contains(">") || title.codePoints().anyMatch(Character::isISOControl))
+        {
+            warning.accept("Invalid " + prefix + "-title for " + world.getName() + ". Use 1 to 64 plain characters.");
+            title = defaults.title();
+        }
+        double min = distance(world, prefix + "-min-distance", defaults.minDistance());
+        double max = distance(world, prefix + "-max-distance", defaults.maxDistance());
+        if (!Double.isFinite(min) || !Double.isFinite(max) || min < 0 || max <= min || max > defaults.maxDistance())
+        {
+            warning.accept("Invalid " + prefix + "-min-distance or " + prefix + "-max-distance for "
+                    + world.getName() + ". Use 0 <= min < max <= 10000000.");
+            min = defaults.minDistance();
+            max = defaults.maxDistance();
+        }
+        return new Layer(flag(world, prefix + "-enabled", true, warning), title,
+                flag(world, prefix + "-default-hidden", false, warning), min, max);
+    }
+
+    private static double distance(ConfigurationSection world, String key, double fallback)
+    {
+        return world.isSet(key) ? world.getDouble(key, Double.NaN) : fallback;
+    }
+
+    // Missing keys retain 2.0.6 defaults. Invalid opt-outs must never enable disclosure.
+    private static boolean flag(ConfigurationSection world, String key, boolean missing, Consumer<String> warning)
+    {
+        return world.isSet(key) ? scalar(world, key, Boolean.class, false, warning) : missing;
     }
 
     private static int color(ConfigurationSection section, String key, Consumer<String> warning)
