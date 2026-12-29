@@ -23,10 +23,10 @@ import net.kyori.adventure.text.format.NamedTextColor;
 public final class PlotMarkersCommand implements BasicCommand
 {
     private static final String DOCS_URL = "https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/";
-    private static final List<String> SUBCOMMANDS = List.of("info", "version", "status", "debug");
+    private static final List<String> SUBCOMMANDS = List.of("info", "version", "status", "debug", "map", "mine", "here");
 
     static final String ADMIN = "plotmarkers.admin";
-    private static final List<String> ADMIN_COMMANDS = List.of("info", "version", "status", "debug", "check", "reload");
+    private static final List<String> ADMIN_COMMANDS = List.of("info", "version", "status", "debug", "map", "mine", "here", "check", "reload");
 
     private final PlotMarkers plugin;
 
@@ -46,13 +46,20 @@ public final class PlotMarkersCommand implements BasicCommand
             return;
         }
 
+        String action = args[0].toLowerCase(Locale.ROOT);
+        if (action.equals("map") || action.equals("mine") || action.equals("here"))
+        {
+            if (args.length > (action.equals("here") ? 1 : 2)) sendUsage(sender, label);
+            else plugin.listeners().find(sender, action, args.length == 2 ? args[1] : null);
+            return;
+        }
         if (args.length != 1)
         {
             sendUsage(sender, label);
             return;
         }
 
-        switch (args[0].toLowerCase(Locale.ROOT))
+        switch (action)
         {
             case "info" -> sendInfo(sender, label);
             case "version" -> sendVersion(sender);
@@ -92,6 +99,7 @@ public final class PlotMarkersCommand implements BasicCommand
     {
         sendVersionHeader(sender);
         sender.sendMessage(Component.text("Shows PlotSquared plot owners and borders on BlueMap.", NamedTextColor.WHITE));
+        sender.sendMessage("Find plots with /plotmarkers map [world], /plotmarkers mine [page] or /plotmarkers here.");
         sender.sendMessage(Component.text("Target: Paper " + metadata().paperTarget()
                 + " / Java " + metadata().javaTarget(), NamedTextColor.GRAY));
         sender.sendMessage(Component.text("Use /" + label + " status for integration health or /"

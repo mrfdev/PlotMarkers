@@ -33,9 +33,9 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Immutable settings. Only the file worker ever touches the YAML document. */
-record Config(String dateFormat, Map<String, WorldSettings> worlds)
+record Config(String dateFormat, Map<String, WorldSettings> worlds, String publicMapUrl)
 {
-    static final Config EMPTY = new Config("MM/dd/yy", Map.of());
+    static final Config EMPTY = new Config("MM/dd/yy", Map.of(), "");
     private static final Pattern RGB = Pattern.compile("#[0-9a-fA-F]{6}");
 
     record Privacy(boolean ownerName, boolean firstPlayed, boolean lastSeen, boolean alias)
@@ -58,7 +58,7 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
         }
     }
 
-    record WorldSettings(Integer y, String mapId, String icon, int anchorX, int anchorY,
+    record WorldSettings(Integer y, String mapId, String publicMapId, String icon, int anchorX, int anchorY,
                          int fillColor, float fillOpacity, int lineColor, float lineOpacity, int lineWidth,
                          Privacy privacy, boolean onePinPerMerge, boolean enabled, Layer markers, Layer outlines)
     {
@@ -88,6 +88,13 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
         boolean exists = !Files.notExists(file);
         String original = exists ? Files.readString(file) : "";
         yaml.loadFromString(original);
+        if (!exists)
+        {
+            yaml.set("public-map-url", "");
+            yaml.setComments("public-map-url", List.of("Public HTTPS BlueMap root. Leave blank to disable links.",
+                    "Also set public-map-id in each world you want to share."));
+        }
+        String base = publicBase(scalar(yaml, "public-map-url", String.class, "", warning), warning);
         boolean changed = setDefault(yaml, "date-format", EMPTY.dateFormat());
         if (changed)
         {
@@ -119,6 +126,8 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
                 if (fresh)
                 {
                     world.set("enabled", true);
+                    world.set("public-map-id", "");
+                    world.setComments("public-map-id", List.of("Exact BlueMap ID for player links. Blank keeps this world private."));
                     Layer.MARKERS.addDefaults(world, "markers");
                     Layer.OUTLINES.addDefaults(world, "outlines");
                     world.set("one-pin-per-merge", false);
@@ -163,6 +172,7 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
                 }
                 settings.put(name, new WorldSettings(override ? height : null,
                         scalar(world, "bluemap-map-id", String.class, "", warning),
+                        scalar(world, "public-map-id", String.class, "", warning),
                         scalar(world, "custom-icon", String.class, "", warning),
                         scalar(world, "custom-icon-anchor-x", Integer.class, 0, warning),
                         scalar(world, "custom-icon-anchor-y", Integer.class, 0, warning),
@@ -198,7 +208,33 @@ record Config(String dateFormat, Map<String, WorldSettings> worlds)
                 Files.deleteIfExists(temporary);
             }
         }
-        return new Config(pattern, Map.copyOf(settings));
+        return new Config(pattern, Map.copyOf(settings), base);
+    }
+
+    // Never use URL resolution, DNS or the local BlueMap web server address for player links.
+    private static String publicBase(String value, Consumer<String> warning)
+    {
+        if (value.isEmpty()) return "";
+        try
+        {
+            var uri = java.net.URI.create(value);
+            String host = uri.getHost();
+            if (value.length() <= 512 && "https".equalsIgnoreCase(uri.getScheme())
+                    && host != null && host.matches("(?i)[a-z0-9.-]+[.][a-z][a-z0-9-]*")
+                    && !host.matches("(?i).*[.](localhost|local|internal|lan|home|invalid|onion)")
+                    && uri.getRawUserInfo() == null && !uri.getRawAuthority().endsWith(":")
+                    && uri.getPort() != 0 && uri.getPort() <= 65535
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null
+                    && uri.getRawPath().matches("(/[-a-zA-Z0-9_.~]+)*/?")
+                    && uri.normalize().equals(uri) && !uri.getRawPath().matches("(.*/)?[.][.](/.*)?"))
+                return value.endsWith("/") ? value : value + "/";
+        }
+        catch (IllegalArgumentException ignored)
+        {
+            // The supplied URL may contain credentials. Never include it in diagnostics.
+        }
+        warning.accept("Invalid public-map-url. Use a public HTTPS site without credentials, query or fragment.");
+        return "";
     }
 
     private static ConfigurationSection section(ConfigurationSection parent, String key)

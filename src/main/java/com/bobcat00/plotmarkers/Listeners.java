@@ -288,6 +288,25 @@ public final class Listeners implements Listener
         finish("Reload complete. Marker layers rebuilt in " + duration + " ms.");
     }
 
+    void find(CommandSender sender, String command, String argument)
+    {
+        if (closed || generation != revision.get() || active == null)
+        {
+            sender.sendMessage("Plot maps are unavailable. Try again after marker setup.");
+            return;
+        }
+        var links = new java.util.TreeMap<String, String>();
+        var loaded = worlds();
+        for (var target : active.plan().targets())
+        {
+            MapLayers layers = active.layers().get(target.map().getId());
+            if (target.publicUrl() != null && loaded.contains(target.world()) && layers != null && layers.installed()
+                    && plugin.getServer().getWorld(target.world()) != null)
+                links.put(target.world(), target.publicUrl());
+        }
+        new PlotFinder(plots.getPlotAreaManager(), active.plan().config(), links).find(sender, command, argument);
+    }
+
     void status(CommandSender sender)
     {
         boolean admin = sender.hasPermission(PlotMarkersCommand.ADMIN);

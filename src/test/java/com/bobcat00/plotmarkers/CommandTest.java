@@ -18,10 +18,11 @@ public class CommandTest
         var command = new PlotMarkersCommand(null);
         assertNull(command.permission());
         assertTrue(command.canUse(null));
-        var all = List.of("info", "version", "status", "debug");
+        var all = List.of("info", "version", "status", "debug", "map", "mine", "here");
         assertEquals(all, command.suggest(null, new String[0]));
         assertEquals(all, command.suggest(null, new String[]{""}));
         assertEquals(List.of("version"), command.suggest(null, new String[]{"Ve"}));
+        assertEquals(List.of("map", "mine"), command.suggest(null, new String[]{"M"}));
         assertTrue(command.suggest(null, new String[]{"status", ""}).isEmpty());
         assertTrue(command.suggest(null, new String[]{"unknown"}).isEmpty());
     }
