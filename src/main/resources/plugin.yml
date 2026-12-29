@@ -5,7 +5,7 @@ author: Bobcat00
 api-version: '${paperTarget}'
 depend: [BlueMap,PlotSquared]
 softdepend: ['Multiverse-Core']
-commands:
-  plotmarkers:
-    description: Shows PlotMarkers information, status, version, and diagnostics.
-    usage: /plotmarkers [info|version|status|debug]
+permissions:
+  plotmarkers.admin:
+    description: Check and reload PlotMarkers settings and view map assignments
+    default: op

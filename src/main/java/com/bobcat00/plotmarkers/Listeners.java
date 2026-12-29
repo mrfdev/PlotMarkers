@@ -16,197 +16,351 @@
 
 package com.bobcat00.plotmarkers;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.OutputStream;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.logging.Logger;
 
-import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.IllegalPluginAccessException;
+import org.bukkit.scheduler.BukkitScheduler;
+
+import com.bobcat00.plotmarkers.MarkerPlan.Mode;
+import com.google.common.eventbus.Subscribe;
+import com.plotsquared.core.PlotSquared;
+import com.plotsquared.core.events.PlotClaimedNotifyEvent;
+import com.plotsquared.core.events.PlotEvent;
+import com.plotsquared.core.events.post.PostPlayerAutoPlotEvent;
+import com.plotsquared.core.events.post.PostPlayerBuyPlotEvent;
+import com.plotsquared.core.events.post.PostPlotChangeOwnerEvent;
+import com.plotsquared.core.events.post.PostPlotDeleteEvent;
+import com.plotsquared.core.events.post.PostPlotMergeEvent;
+import com.plotsquared.core.events.post.PostPlotUnlinkEvent;
+import com.plotsquared.core.plot.PlotArea;
 
 import de.bluecolored.bluemap.api.BlueMapAPI;
-import de.bluecolored.bluemap.api.BlueMapMap;
-import de.bluecolored.bluemap.api.BlueMapWorld;
-import de.bluecolored.bluemap.api.markers.MarkerSet;
 
 public final class Listeners implements Listener
 {
-    private static final long STARTUP_DELAY_TICKS = 40L;
-    
-    private PlotMarkers  plugin;
-    private PoiMarkers   poiMarkers;
-    private ShapeMarkers shapeMarkers;
-    
-    // -------------------------------------------------------------------------
-    
-    public Listeners(PlotMarkers plugin)
+    private static final int STARTUP_DELAY_TICKS = 40;
+
+    private record Generation(MarkerPlan plan, Map<String, MapLayers> layers, MarkerUpdates updates) {}
+
+    private final PlotMarkers plugin;
+    private final PlotSquared plots;
+    private final Path folder;
+    private final Path plotFolder;
+    private final Logger logger;
+    private final BukkitScheduler scheduler;
+    private final ExecutorService files = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("PlotMarkers files").factory());
+    // BlueMap may signal enable/disable from its own threads. Only tick() binds maps.
+    private final AtomicLong revision = new AtomicLong();
+    private final Consumer<BlueMapAPI> lifecycle = ignored -> revision.incrementAndGet();
+    private volatile boolean closed;
+    private long generation = -1;
+    private int delay;
+    private CompletableFuture<MarkerPlan> loading;
+    private Generation active;
+    private Generation staged;
+    private Mode mode;
+    private CommandSender requester;
+    private long started, duration;
+    private String failure;
+    private long waitUntil;
+    private String lastRejected;
+
+    Listeners(PlotMarkers plugin, PlotSquared plots)
     {
         this.plugin = plugin;
-        
-        // Complicated BlueMap stuff due to the way they do the API
-
-        BlueMapAPI.onEnable(api ->
-        {
-            Bukkit.getScheduler().runTaskLater(plugin, () ->
-            {
-                if (BlueMapAPI.getInstance().orElse(null) == api)
-                {
-                    setupMarkers(api);
-                }
-            }, STARTUP_DELAY_TICKS);
-        });
+        this.plots = plots;
+        folder = plugin.getDataFolder().toPath();
+        plotFolder = plugin.getServer().getPluginManager().getPlugin("PlotSquared").getDataFolder().toPath();
+        logger = plugin.getLogger();
+        scheduler = plugin.getServer().getScheduler();
     }
-    
-    // -------------------------------------------------------------------------
-    
-    private void setupMarkers(BlueMapAPI api)
-    {
-        // BlueMap Worlds -> Maps -> MarkerSets - > Markers
-        ConcurrentHashMap<String, MarkerSet> poiMarkerSets = new ConcurrentHashMap<String, MarkerSet>();
-        ConcurrentHashMap<String, MarkerSet> shapeMarkerSets = new ConcurrentHashMap<String, MarkerSet>();
-        
-        plugin.config.reloadConfig();
-        plugin.config.updatePlotWorlds();
-        
-        // Get list of worlds from config file
-        Set<String> worldNames = plugin.config.getWorlds();
-        if (worldNames.isEmpty())
-        {
-            plugin.getLogger().warning("No PlotSquared worlds are configured for PlotMarkers yet.");
-            plugin.getLogger().warning("Create or load a PlotSquared world, then restart the server so PlotMarkers can generate world settings.");
-        }
-        
-        // Create BlueMap marker sets for each world in our config
-        for (String worldName : worldNames)
-        {
-            // Get all the maps defined for this world
-            Collection<BlueMapMap> maps = getMaps(api, worldName);
-            if (!maps.isEmpty())
-            {
-                // Markersets which will be used for all maps in this world
-                MarkerSet poiMarkerSet = MarkerSet.builder()
-                                               .label("Plots")
-                                               .toggleable(true)
-                                               .defaultHidden(false)
-                                               .sorting(0)
-                                               .build();
-                
-                MarkerSet shapeMarkerSet = MarkerSet.builder()
-                                               .label("Shapes")
-                                               .toggleable(true)
-                                               .defaultHidden(false)
-                                               .sorting(1)
-                                               .build();
 
-                // Save for our use
-                poiMarkerSets.put(worldName, poiMarkerSet);
-                shapeMarkerSets.put(worldName, shapeMarkerSet);
-                
-                // Save in each map defined for this world
-                for (BlueMapMap map : maps)
+    void start()
+    {
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        plots.getEventDispatcher().registerListener(this);
+        BlueMapAPI.onDisable(lifecycle);
+        BlueMapAPI.onEnable(lifecycle);
+        scheduler.runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+
+    void close()
+    {
+        closed = true;
+        revision.incrementAndGet();
+        BlueMapAPI.unregisterListener(lifecycle);
+        scheduler.cancelTasks(plugin);
+        HandlerList.unregisterAll(this);
+        files.shutdownNow();
+        if (active != null) active.updates().detach();
+        plots.getEventDispatcher().unregisterListener(this);
+    }
+
+    void request(CommandSender sender, Mode operation)
+    {
+        if (closed || generation != revision.get() || delay > 0 || mode != null)
+        {
+            sender.sendMessage("A PlotMarkers operation is already in progress. Try again shortly.");
+            return;
+        }
+        begin(operation, sender);
+    }
+
+    private Set<String> worlds()
+    {
+        Set<String> worlds = new TreeSet<>();
+        for (PlotArea area : plots.getPlotAreaManager().getAllPlotAreas()) worlds.add(area.getWorldName());
+        return worlds;
+    }
+
+    private void begin(Mode operation, CommandSender sender)
+    {
+        mode = operation;
+        requester = sender;
+        started = System.nanoTime();
+        long token = generation;
+        var detected = worlds();
+        var api = BlueMapAPI.getInstance().orElse(null);
+        if (operation == Mode.START && api == null)
+        {
+            // BlueMap often needs more than 40 ticks. Its enable callback restarts setup.
+            waitUntil = System.nanoTime() + 30_000_000_000L;
+            failure = "Waiting for BlueMap. Check that the web map has finished loading.";
+            finish("");
+            return;
+        }
+        waitUntil = 0;
+        Config previous = plugin.config;
+        loading = CompletableFuture.supplyAsync(() -> MarkerPlan.prepare(operation, folder, plotFolder,
+                detected, api, previous, () -> revision.get() == token), files);
+    }
+
+    private boolean authorized()
+    {
+        return requester == null || (!(requester instanceof Player player) || player.isOnline())
+                && requester.hasPermission(PlotMarkersCommand.ADMIN);
+    }
+
+    private void finish(String message)
+    {
+        if (requester != null && authorized()) requester.sendMessage(message);
+        loading = null;
+        staged = null;
+        mode = null;
+        requester = null;
+    }
+
+    private void reject(String reason)
+    {
+        if (mode == Mode.START) failure = reason;
+        if (mode == Mode.RELOAD) lastRejected = reason;
+        finish((mode == Mode.CHECK ? "Check failed: " : "Reload failed: ") + reason);
+    }
+
+    private void tick()
+    {
+        long current = revision.get();
+        if (generation != current)
+        {
+            generation = current;
+            finish("BlueMap changed. Try again after marker setup.");
+            if (active != null) active.updates().detach();
+            active = null;
+            delay = STARTUP_DELAY_TICKS;
+        }
+        if (delay > 0 && --delay == 0) begin(Mode.START, null);
+        if (active != null) active.updates().tick();
+        if (mode == null || revision.get() != current) return;
+        if (!authorized())
+        {
+            finish("");
+            return;
+        }
+        try
+        {
+            if (loading != null && loading.isDone())
+            {
+                MarkerPlan plan = loading.join(); // isDone above, never wait on file I/O
+                loading = null;
+                if (revision.get() != current) return;
+                stage(plan);
+            }
+            if (staged != null)
+            {
+                staged.updates().tick();
+                if (staged.updates().ready() && revision.get() == current) publish();
+            }
+        }
+        catch (RuntimeException ex)
+        {
+            // Do not leak YAML contents or player details in diagnostics.
+            String message = "Cannot rebuild markers (" + ex.getClass().getSimpleName() + "). Check config.yml and BlueMap.";
+            logger.warning(message);
+            reject(message);
+        }
+    }
+
+    private Map<String, MapLayers> installed()
+    {
+        return active == null ? Map.of() : active.layers();
+    }
+
+    private void stage(MarkerPlan plan)
+    {
+        Map<String, List<MapLayers>> bindings = new HashMap<>();
+        Map<String, MapLayers> layers = new LinkedHashMap<>();
+        for (var target : plan.targets())
+        {
+            String id = target.map().getId();
+            var sets = target.map().getMarkerSets();
+            MapLayers old = installed().get(id);
+            if (!MapLayers.available(sets, old))
+            {
+                plan.problems().add("Marker set ID already in use on " + id + ". Skipping this map.");
+                continue;
+            }
+            if (mode == Mode.CHECK)
+            {
+                requester.sendMessage(target.mapping());
+                continue;
+            }
+            MapLayers candidate = MapLayers.stage(sets, target.iconUrl());
+            layers.put(id, candidate);
+            bindings.computeIfAbsent(target.world(), ignored -> new ArrayList<>()).add(candidate);
+        }
+        if (mode == Mode.START) plan.problems().forEach(logger::warning);
+        else if (!plan.problems().isEmpty())
+        {
+            reject(String.join(" ", plan.problems()));
+            return;
+        }
+        if (mode == Mode.CHECK)
+        {
+            finish("Check passed. No files or layers changed.");
+            return;
+        }
+        if (layers.isEmpty())
+        {
+            reject(plan.problems().isEmpty() ? "No usable maps." : String.join(" ", plan.problems()));
+            return;
+        }
+        staged = new Generation(plan, layers, new MarkerUpdates(plots.getPlotAreaManager(), logger,
+                plan.config(), bindings, plan.names()));
+    }
+
+    private void publish()
+    {
+        if (!authorized() || !MapLayers.publish(staged.layers(), installed()))
+        {
+            logger.warning("Cannot publish markers. Check permissions and marker set ownership.");
+            reject("Check permissions and marker set ownership.");
+            return;
+        }
+        if (active != null) active.updates().detach();
+        active = staged;
+        plugin.config = active.plan().config();
+        duration = (System.nanoTime() - started) / 1_000_000;
+        failure = null;
+        lastRejected = null;
+        finish("Reload complete. Marker layers rebuilt in " + duration + " ms.");
+    }
+
+    void status(CommandSender sender)
+    {
+        boolean admin = sender.hasPermission(PlotMarkersCommand.ADMIN);
+        int maps = 0, pins = 0, outlines = 0;
+        Set<String> detected = new TreeSet<>();
+        if (active != null)
+        {
+            for (var target : active.plan().targets())
+            {
+                MapLayers layers = active.layers().get(target.map().getId());
+                if (layers == null || !layers.installed()) continue;
+                maps++;
+                if (admin) sender.sendMessage(target.mapping());
+                // A world may be visible on multiple maps. Count its plots just once.
+                if (detected.add(target.world()))
                 {
-                    map.getMarkerSets().put("poimarkers", poiMarkerSet);
-                    map.getMarkerSets().put("shapemarkers", shapeMarkerSet);
-                    
-                    // Copy icon to asset storage
-                    String icon = plugin.config.getCustomIcon(worldName);
-                    if (!icon.isEmpty())
-                    {
-                        try
-                        {
-                            copyIcon(map, icon);
-                        }
-                        catch (IOException e)
-                        {
-                            plugin.getLogger().warning("IOException copying " + icon + " to " + map.getId() + " asset storage: " + e.getMessage());
-                        }
-                    }
+                    pins += layers.pois().getMarkers().size();
+                    outlines += layers.shapes().getMarkers().size();
                 }
             }
-            else
-            {
-                plugin.getLogger().warning("No BlueMap definition for world " + worldName + ".");
-                plugin.getLogger().warning("You defined a world for PlotMarkers but there is no corresponding world in BlueMap.");
-                plugin.getLogger().warning("Known BlueMap map ids: " + api.getMaps().stream().map(BlueMapMap::getId).sorted().toList());
-            }
         }
-        
-        // Keep event registrations and pre/post plot event state across map reloads.
-        if (poiMarkers == null)
+        boolean starting = generation != revision.get() || delay > 0 || mode == Mode.START
+                || waitUntil != 0 && waitUntil - System.nanoTime() > 0;
+        String state = starting ? "loading" : maps == 0 ? "failed"
+                : maps < installed().size() || !active.plan().problems().isEmpty() ? "partial" : "ready";
+        sender.sendMessage("Markers: " + state + (mode == Mode.RELOAD ? " (reload in progress)" : ""));
+        sender.sendMessage("Active worlds: " + detected.size() + ", maps: " + maps);
+        sender.sendMessage("Pins: " + pins + ", outlines: " + outlines);
+        if (active != null)
+            sender.sendMessage("Pending: " + active.updates().pendingCount() + ", initial build: " + duration + " ms");
+        if (admin)
         {
-            poiMarkers = new PoiMarkers(plugin, api, poiMarkerSets);
+            if (active != null) active.plan().problems().forEach(sender::sendMessage);
+            if (maps < installed().size()) sender.sendMessage("Marker sets changed. Check for conflicting plugins.");
+            if (failure != null && !starting) sender.sendMessage(failure);
+            if (lastRejected != null) sender.sendMessage("Last reload failed: " + lastRejected);
         }
-        else
-        {
-            poiMarkers.rebuild(api, poiMarkerSets);
-        }
-        if (shapeMarkers == null)
-        {
-            shapeMarkers = new ShapeMarkers(plugin, shapeMarkerSets);
-        }
-        else
-        {
-            shapeMarkers.rebuild(shapeMarkerSets);
-        }
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    private Collection<BlueMapMap> getMaps(BlueMapAPI api, String worldName)
-    {
-        ArrayList<BlueMapMap> maps = new ArrayList<BlueMapMap>();
-        
-        BlueMapWorld world = api.getWorld(worldName).orElse(null);
-        if (world != null)
-        {
-            maps.addAll(world.getMaps());
-        }
-        
-        // Paper 26 can store Bukkit worlds as dimensions under the primary save folder.
-        // In that layout BlueMap's world id may be the save folder, while the map id
-        // still matches the PlotSquared world name.
-        BlueMapMap map = null;
-        String configuredMapId = plugin.config.getBlueMapMapId(worldName);
-        if (!configuredMapId.isEmpty())
-        {
-            map = api.getMap(configuredMapId).orElse(null);
-        }
-        if (map == null)
-        {
-            map = api.getMap(worldName).orElse(null);
-        }
-        if (map != null && !maps.contains(map))
-        {
-            maps.add(map);
-        }
-        
-        return maps;
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Copy icon to BlueMap asset storage
-    
-    private void copyIcon(BlueMapMap map, String icon) throws IOException
-    {
-        File inFile = new File(plugin.getDataFolder(), icon);
-        FileInputStream in = new FileInputStream(inFile);
-        OutputStream out = map.getAssetStorage().writeAsset(icon);
-        
-        byte[] buf = new byte[1024];
-        int len;
-        while ((len = in.read(buf)) > 0)
-        {
-            out.write(buf, 0, len);
-        }
-        out.close();
-        in.close();
-        
-        plugin.getLogger().info("Icon " + icon + " copied to " + map.getId() + " asset storage.");
     }
 
+    @Subscribe public void claimed(PlotClaimedNotifyEvent event) { changed(event); }
+    @Subscribe public void autoClaimed(PostPlayerAutoPlotEvent event) { changed(event); }
+    @Subscribe public void transferred(PostPlotChangeOwnerEvent event) { changed(event); }
+    @Subscribe public void bought(PostPlayerBuyPlotEvent event) { changed(event); }
+    @Subscribe public void merged(PostPlotMergeEvent event) { changed(event); }
+    @Subscribe public void unlinked(PostPlotUnlinkEvent event) { changed(event); }
+    @Subscribe public void deleted(PostPlotDeleteEvent event) { changed(event); }
+
+    private void changed(PlotEvent event)
+    {
+        if (closed) return;
+        // A claim notification can precede create(), and Guava dispatches on the producer thread.
+        // Transfer only its address. Resolve the current plot and map generation on the next tick.
+        MarkerData.Key key = MarkerUpdates.key(event.getPlot());
+        boolean deletion = event instanceof PostPlotDeleteEvent;
+        try
+        {
+            scheduler.runTask(plugin, () -> {
+                if (active != null) active.updates().request(key, deletion);
+                if (staged != null) staged.updates().request(key, deletion);
+            });
+        }
+        catch (IllegalPluginAccessException ex)
+        {
+            if (!closed) throw ex;
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuit(PlayerQuitEvent event)
+    {
+        UUID uuid = event.getPlayer().getUniqueId();
+        scheduler.runTaskLater(plugin, () -> {
+            if (active != null) active.updates().refreshOwner(uuid);
+            if (staged != null) staged.updates().refreshOwner(uuid);
+        }, 4L);
+    }
 }

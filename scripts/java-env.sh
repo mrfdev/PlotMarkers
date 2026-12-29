@@ -51,7 +51,19 @@ plotmarkers_resolve_java() (
     printf '%s\n' "$pm_home"
 )
 
+plotmarkers_reject_java_overrides() {
+    # Reject split -D/-P forms and injected JVM options for both Gradle and the Paper launcher.
+    for pm_option in "$@" "${JAVA_OPTS:-}" "${GRADLE_OPTS:-}" "${JAVA_TOOL_OPTIONS:-}" "${_JAVA_OPTIONS:-}" "${JDK_JAVA_OPTIONS:-}"; do
+        case "$pm_option" in
+            *org.gradle.java.*|*org.gradle.toolchains.*|*java.home=*|*java.vendor=*|*java.specification.version=*)
+                echo "JDK/toolchain property overrides are not allowed. Use PLOTMARKERS_BUILD_JAVA_HOME and PLOTMARKERS_TEST_JAVA_HOME (installed Oracle 25/27)." >&2
+                return 1 ;;
+        esac
+    done
+}
+
 plotmarkers_select_test_java() {
+    plotmarkers_reject_java_overrides || return 1
     PLOTMARKERS_TEST_JAVA_HOME=$(plotmarkers_resolve_java 27 TEST \
         "${PLOTMARKERS_TEST_JAVA_HOME-${ONE_MB_TEST_JAVA_HOME-}}" \
         "${PLOTMARKERS_TEST_JAVA_HOME+set}${ONE_MB_TEST_JAVA_HOME+set}") || return 1
@@ -68,14 +80,7 @@ plotmarkers_build_environment() {
         echo "Remove stale gradle/gradle-daemon-jvm.properties; this project selects its installed Oracle daemon JDK dynamically." >&2
         return 1
     fi
-    # Reject protected overrides, including split -D/-P forms and injected JVM options.
-    for pm_option in "$@" "${JAVA_OPTS:-}" "${GRADLE_OPTS:-}" "${JAVA_TOOL_OPTIONS:-}" "${_JAVA_OPTIONS:-}" "${JDK_JAVA_OPTIONS:-}"; do
-        case "$pm_option" in
-            *org.gradle.java.*|*org.gradle.toolchains.*|*java.home=*|*java.vendor=*|*java.specification.version=*)
-                echo "JDK/toolchain property overrides are not allowed. Use PLOTMARKERS_BUILD_JAVA_HOME and PLOTMARKERS_TEST_JAVA_HOME (installed Oracle 25/27)." >&2
-                return 1 ;;
-        esac
-    done
+    plotmarkers_reject_java_overrides "$@" || return 1
     PLOTMARKERS_BUILD_JAVA_HOME=$(plotmarkers_resolve_java 25 BUILD \
         "${PLOTMARKERS_BUILD_JAVA_HOME-${ONE_MB_BUILD_JAVA_HOME-}}" \
         "${PLOTMARKERS_BUILD_JAVA_HOME+set}${ONE_MB_BUILD_JAVA_HOME+set}") || return 1

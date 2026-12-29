@@ -16,285 +16,185 @@
 
 package com.bobcat00.plotmarkers;
 
-import java.io.File;
-import java.util.Arrays;
-import java.util.Collections;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 
-import com.plotsquared.core.plot.PlotArea;
-
-public class Config
+/** Immutable settings. Only the file worker ever touches the YAML document. */
+record Config(String dateFormat, Map<String, WorldSettings> worlds)
 {
-    private PlotMarkers plugin;
-    
-    private boolean defaultOverrideY = true;
-    private int defaultY = 63;
-    
-    // Constructor
-    
-    public Config(PlotMarkers plugin)
+    static final Config EMPTY = new Config("MM/dd/yy", Map.of());
+    private static final Pattern RGB = Pattern.compile("#[0-9a-fA-F]{6}");
+
+    record WorldSettings(Integer y, String mapId, String icon, int anchorX, int anchorY,
+                         int fillColor, float fillOpacity, int lineColor, float lineOpacity, int lineWidth) {}
+
+    static Config load(Path folder, Set<String> detected, Consumer<String> warning)
+            throws IOException, InvalidConfigurationException
     {
-        this.plugin = plugin;
-        ensureBaseConfig();
-        updatePlotWorlds();
+        return read(folder, detected, warning, true);
     }
-    
-    // -------------------------------------------------------------------------
-    
-    private void ensureBaseConfig()
+
+    /** Preview the same effective settings without creating the folder or saving missing defaults. */
+    static Config inspect(Path folder, Set<String> detected, Consumer<String> warning)
+            throws IOException, InvalidConfigurationException
     {
-        boolean changed = false;
-        
-        // Check if config.yml exists
-        File configFile = new File(plugin.getDataFolder(), "config.yml");
-        if (!configFile.exists())
-        {
-            plugin.getConfig().set("date-format", "MM/dd/yy");
-            plugin.getConfig().setComments("date-format",
-                Arrays.asList("The date format in the icon pop-ups. See Java's SimpleDateFormat.",
-                              "Examples include MM/dd/yy, dd/MM/yy, and yy/MM/dd."));
-            changed = true;
-        }
-        else
-        {
-            changed |= setDefault("date-format", "MM/dd/yy");
-        }
-        
+        return read(folder, detected, warning, false);
+    }
+
+    private static Config read(Path folder, Set<String> detected, Consumer<String> warning, boolean saveDefaults)
+            throws IOException, InvalidConfigurationException
+    {
+        Path file = folder.resolve("config.yml");
+        YamlConfiguration yaml = new YamlConfiguration();
+        // Dots in a world name are literal keys, not sub-sections.
+        yaml.options().pathSeparator('/');
+        boolean exists = !Files.notExists(file);
+        String original = exists ? Files.readString(file) : "";
+        yaml.loadFromString(original);
+        boolean changed = setDefault(yaml, "date-format", EMPTY.dateFormat());
         if (changed)
         {
-            plugin.saveConfig();
+            yaml.setComments("date-format", List.of("Java SimpleDateFormat for marker dates, e.g. MM/dd/yy or dd/MM/yy."));
         }
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    public boolean updatePlotWorlds()
-    {
-        boolean changed = false;
-        
-        // Get list of plot worlds
-        PlotArea[] plotAreas = plugin.psAPI.getPlotSquared().getPlotAreaManager().getAllPlotAreas();
-        Set<String> worlds = new TreeSet<String>();
-        for (PlotArea area : plotAreas)
+        String pattern = yaml.getObject("date-format", String.class, "");
+        try
         {
-            worlds.add(area.getWorldName());
+            if (pattern.isBlank()) throw new IllegalArgumentException();
+            new SimpleDateFormat(pattern);
         }
-        
-        // Write any missing world configs without overwriting existing settings
-        boolean firstWorld = plugin.getConfig().getConfigurationSection("worlds") == null;
-        for (String world : worlds)
+        catch (IllegalArgumentException ex)
         {
-            changed |= setDefault("worlds." + world + ".override-y", defaultOverrideY);
-            changed |= setDefault("worlds." + world + ".y", defaultY);
-            changed |= setDefault("worlds." + world + ".bluemap-map-id", "");
-            changed |= setDefault("worlds." + world + ".custom-icon", "");
-            changed |= setDefault("worlds." + world + ".custom-icon-anchor-x", 0);
-            changed |= setDefault("worlds." + world + ".custom-icon-anchor-y", 0);
-            changed |= setDefault("worlds." + world + ".fill-color", "#3388ff");
-            changed |= setDefault("worlds." + world + ".fill-opacity", 0.1f);
-            changed |= setDefault("worlds." + world + ".line-color", "#3388ff");
-            changed |= setDefault("worlds." + world + ".line-opacity", 1.0f);
-            changed |= setDefault("worlds." + world + ".line-width", 5);
-            
-            if (firstWorld)
+            warning.accept("Invalid date-format. Using " + EMPTY.dateFormat() + ".");
+            pattern = EMPTY.dateFormat();
+        }
+
+        Map<String, WorldSettings> settings = new LinkedHashMap<>();
+        if (yaml.isSet("worlds") || !detected.isEmpty())
+        {
+            boolean first = !yaml.isSet("worlds");
+            ConfigurationSection worlds = section(yaml, "worlds");
+            if (first) yaml.setComments("worlds", List.of("Markers will be created for each world listed below."));
+            for (String name : detected)
             {
-                plugin.getConfig().setComments("worlds",
-                        Arrays.asList("Markers will be created for each world listed below."));
-                plugin.getConfig().setComments("worlds." + world + ".override-y",
-                    Arrays.asList("override-y causes the marker to be placed at the specified y coordinate.",
-                                  "Normally leave this true and set y to one above the ground level of your plots.",
-                                  "If set to false, the average height (y value) of each plot will be used."));
-                plugin.getConfig().setComments("worlds." + world + ".bluemap-map-id",
-                    Arrays.asList("Optional BlueMap map id if it differs from the PlotSquared world name.",
-                                  "This is normally the BlueMap map config filename without .conf."));
-                plugin.getConfig().setComments("worlds." + world + ".custom-icon",
-                    Arrays.asList("Specify a custom icon in the plugin folder if you don't want the default icon.",
-                                  "The anchor is which pixel on the marker-image will be placed at the marker's position."));
-                plugin.getConfig().setComments("worlds." + world + ".fill-color",
-                    Arrays.asList("Set the color and opacity for the fill and line areas, and the line width.",
-                                  "Color is '#rrggbb'. Opacity is 0.0 - 1.0"));
-                firstWorld = false;
+                ConfigurationSection world = section(worlds, name);
+                changed |= setDefault(world, "override-y", true);
+                changed |= setDefault(world, "y", 63);
+                changed |= setDefault(world, "bluemap-map-id", "");
+                changed |= setDefault(world, "custom-icon", "");
+                changed |= setDefault(world, "custom-icon-anchor-x", 0);
+                changed |= setDefault(world, "custom-icon-anchor-y", 0);
+                changed |= setDefault(world, "fill-color", "#3388ff");
+                changed |= setDefault(world, "fill-opacity", 0.1);
+                changed |= setDefault(world, "line-color", "#3388ff");
+                changed |= setDefault(world, "line-opacity", 1.0);
+                changed |= setDefault(world, "line-width", 5);
+                if (first)
+                {
+                    world.setComments("override-y", List.of("Use y above the plot surface, or set false for average height."));
+                    world.setComments("bluemap-map-id", List.of("Optional map ID reported by BlueMap on startup, e.g. pm_alias for pm-alias.conf."));
+                    world.setComments("custom-icon", List.of("Image in the plugin folder. Anchors are pixel offsets."));
+                    world.setComments("fill-color", List.of("Use '#rrggbb' colors and opacity between 0.0 and 1.0."));
+                    first = false;
+                }
+            }
+            for (String name : worlds.getKeys(false))
+            {
+                ConfigurationSection world = section(worlds, name);
+                boolean override = scalar(world, "override-y", Boolean.class, true, warning);
+                int height = scalar(world, "y", Integer.class, 63, warning);
+                int width = scalar(world, "line-width", Integer.class, 5, warning);
+                if (width < 0)
+                {
+                    warning.accept("Invalid line-width for " + name + ". Using 5.");
+                    width = 5;
+                }
+                settings.put(name, new WorldSettings(override ? height : null,
+                        scalar(world, "bluemap-map-id", String.class, "", warning),
+                        scalar(world, "custom-icon", String.class, "", warning),
+                        scalar(world, "custom-icon-anchor-x", Integer.class, 0, warning),
+                        scalar(world, "custom-icon-anchor-y", Integer.class, 0, warning),
+                        color(world, "fill-color", warning), opacity(world, "fill-opacity", 0.1, warning),
+                        color(world, "line-color", warning), opacity(world, "line-opacity", 1.0, warning), width));
             }
         }
-        
-        if (changed)
+
+        // Do not truncate a malformed document or replace a concurrent operator edit.
+        if (saveDefaults && changed)
         {
-            plugin.saveConfig();
+            Files.createDirectories(folder);
+            Path temporary = Files.createTempFile(folder, "config-", ".tmp");
+            try
+            {
+                Files.writeString(temporary, yaml.saveToString());
+                if (Files.isSymbolicLink(file) || (exists ? !original.equals(Files.readString(file)) : Files.exists(file)))
+                {
+                    throw new IOException("config.yml is a link or changed while loading. Check it and reload BlueMap.");
+                }
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            }
+            finally
+            {
+                Files.deleteIfExists(temporary);
+            }
         }
-        return changed;
+        return new Config(pattern, Map.copyOf(settings));
     }
-    
-    // -------------------------------------------------------------------------
-    
-    private boolean setDefault(String path, Object value)
+
+    private static ConfigurationSection section(ConfigurationSection parent, String key)
+            throws InvalidConfigurationException
     {
-        if (plugin.getConfig().isSet(path))
-        {
-            return false;
-        }
-        plugin.getConfig().set(path, value);
+        if (key.isEmpty() || key.contains("/")) throw new InvalidConfigurationException("Invalid section name.");
+        if (!parent.isSet(key)) return parent.createSection(key);
+        ConfigurationSection child = parent.getConfigurationSection(key);
+        if (child == null) throw new InvalidConfigurationException("Expected a mapping for " + key + ".");
+        return child;
+    }
+
+    private static boolean setDefault(ConfigurationSection section, String key, Object value)
+    {
+        if (section.isSet(key)) return false;
+        section.set(key, value);
         return true;
     }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the date format
-    
-    public String getDateFormat()
+
+    private static <T> T scalar(ConfigurationSection section, String key, Class<T> type,
+                                T fallback, Consumer<String> warning)
     {
-        return plugin.getConfig().getString("date-format", "MM/dd/yy");
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get list of worlds from config file
-    
-    public Set<String> getWorlds()
-    {
-        ConfigurationSection confSect = plugin.getConfig().getConfigurationSection("worlds");
-        if (confSect != null)
-        {
-            return confSect.getKeys(false);
-        }
-        return Collections.emptySet();
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get y coordinate for this world. This returns either the defined value or
-    // null, depending on override-y.
-    
-    public Integer getY(String world)
-    {
-        if (plugin.getConfig().getBoolean("worlds." + world + ".override-y", defaultOverrideY))
-        {
-            return plugin.getConfig().getInt("worlds." + world + ".y", defaultY);
-        }
-        else
-        {
-            return null;
-        }
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the BlueMap map id for this world, if explicitly configured.
-    
-    public String getBlueMapMapId(String world)
-    {
-        return plugin.getConfig().getString("worlds." + world + ".bluemap-map-id", "");
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the custom icon string for this world. May be an empty String.
-    
-    public String getCustomIcon(String world)
-    {
-        return plugin.getConfig().getString("worlds." + world + ".custom-icon", "");
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the custom icon string for this world. May be an empty String.
-    
-    public int getCustomIconAnchorX(String world)
-    {
-        return plugin.getConfig().getInt("worlds." + world + ".custom-icon-anchor-x", 0);
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the custom icon string for this world. May be an empty String.
-    
-    public int getCustomIconAnchorY(String world)
-    {
-        return plugin.getConfig().getInt("worlds." + world + ".custom-icon-anchor-y", 0);
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the fill color for this world
-    
-    public int getFillColor(String world)
-    {
-        int color = 0x3388ff;
-        String colorStr = plugin.getConfig().getString("worlds." + world + ".fill-color", "#3388ff");
-        try
-        {
-            if (colorStr.charAt(0) != '#')
-            {
-                throw new NumberFormatException();
-            }
-            color = Integer.parseUnsignedInt(colorStr.substring(1), 16);
-        }
-        catch (NumberFormatException e)
-        {
-            plugin.getLogger().warning("Invalid color for " + world + ".fill-color: " + e.getMessage());
-        }
-        return color;
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the fill opacity for this world
-    
-    public float getFillOpacity(String world)
-    {
-        return (float)plugin.getConfig().getDouble("worlds." + world + ".fill-opacity", 0.1);
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the line color for this world
-    
-    public int getLineColor(String world)
-    {
-        int color = 0x3388ff;
-        String colorStr = plugin.getConfig().getString("worlds." + world + ".line-color", "#3388ff");
-        try
-        {
-            if (colorStr.charAt(0) != '#')
-            {
-                throw new NumberFormatException();
-            }
-            color = Integer.parseUnsignedInt(colorStr.substring(1), 16);
-        }
-        catch (NumberFormatException e)
-        {
-            plugin.getLogger().warning("Invalid color for " + world + ".line-color: " + e.getMessage());
-        }
-        return color;
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the line opacity for this world
-    
-    public float getLineOpacity(String world)
-    {
-        return (float)plugin.getConfig().getDouble("worlds." + world + ".line-opacity", 1.0);
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Get the line width for this world
-    
-    public int getLineWidth(String world)
-    {
-        return plugin.getConfig().getInt("worlds." + world + ".line-width", 5);
-    }
-    
-    // -------------------------------------------------------------------------
-    
-    // Reload config file
-    
-    public void reloadConfig()
-    {
-        plugin.reloadConfig();
+        if (!section.isSet(key)) return fallback;
+        T value = section.getObject(key, type);
+        if (value != null) return value;
+        warning.accept("Invalid " + key + " for " + section.getName()
+                + ". Using " + (fallback.equals("") ? "an empty value" : fallback) + ".");
+        return fallback;
     }
 
+    private static int color(ConfigurationSection section, String key, Consumer<String> warning)
+    {
+        String value = section.getString(key, "#3388ff");
+        if (RGB.matcher(value).matches()) return Integer.parseInt(value.substring(1), 16);
+        warning.accept("Invalid " + key + " for " + section.getName() + ". Using #3388ff.");
+        return 0x3388ff;
+    }
+
+    private static float opacity(ConfigurationSection section, String key, double fallback, Consumer<String> warning)
+    {
+        if (!section.isSet(key)) return (float) fallback;
+        double value = section.getDouble(key, Double.NaN);
+        if (value >= 0 && value <= 1) return (float) value;
+        warning.accept("Invalid " + key + " for " + section.getName() + ". Using " + fallback + ".");
+        return (float) fallback;
+    }
 }

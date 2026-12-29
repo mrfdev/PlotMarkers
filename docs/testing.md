@@ -38,145 +38,197 @@ Gradle init scripts for stale overrides. The normal workflow needs no changes to
 global Java/Gradle settings. Preserve the project selection hook if regenerating
 the wrapper scripts.
 
-The current target is **Paper 26.3 build 263 STABLE**, with API
-`io.papermc.paper:paper-api:26.3.build.263-stable`. Use version 2.0.4 build 034 for
-this target and reuse 034 for verification retries. Keep the same Minecraft
-version and the STABLE channel when investigating a failed check.
+The current target is **Paper 26.4.1 build 91 BETA**, API
+`io.papermc.paper:paper-api:26.4.1.build.91-beta`. Exercise the same shaded
+JAR on Paper 26.4.1 build 90 BETA. Keep the 26.4 and 26.3 release fixtures
+and their archived artifacts intact.
 
-`gradle.properties` pins the release, API build, stable channel and official
-server SHA-256. `scripts/start-test-server.sh` reads those values directly, verifies
-the server checksum, and refuses server directories outside this repository's
-ignored `servers/` directory. Its installed test runtime selection follows the
-same Oracle 27 validation; it does not change the Java 25 build target.
+## Build number and dependency verification
+
+1. Before **every new plugin compile**, including a fix, failed attempt, retry
+   or deliberate recompile, check the owning repository, branches, worktrees,
+   uncommitted changes, local attempts, JARs, archives, compatibility records,
+   external candidates, test installs, delivered and deployed artifacts.
+   Set `releaseBuild` in `gradle.properties` to the next unused number above
+   the highest known value. Never reuse a number, undo a failed attempt or
+   rename an old JAR. Keep three digits minimum. Testing an existing artifact
+   consumes no number. Plugin version and Git commit counts are independent.
+2. Update current docs and preserve prior evidence. `verifyUnusedBuildNumber`
+   checks local archives, output names and `servers/build-attempts/`.
+   The compiler reserves the number there before javac. The local check cannot
+   see every other installation or a failure before javac. Record those too.
+3. Keep the wrapper distribution checksum and strict SHA-256 checks for plugin,
+   dependency and descriptor files in `gradle/verification-metadata.xml`.
+   A checksum failure requires investigation. Never disable verification.
+   For an intentional dependency change, review upstream releases and hashes,
+   then run the isolated metadata command below. Review every diff independently
+   before accepting it. It has no compile or test dependency. Check resolution
+   again with an empty dependency cache. A warm cache can omit intermediate
+   parent POMs and BOM descriptors when generating verification metadata.
+
+```sh
+./gradlew --no-daemon --write-verification-metadata sha256 verifyReleaseDependencies
+./gradlew --no-daemon --offline verifyReleaseDependencies verifyJavaToolchains
+# With PRIVATE_GRADLE_HOME pointing to a fresh, private Gradle home
+GRADLE_USER_HOME="${PRIVATE_GRADLE_HOME:?choose a fresh private directory}" ./gradlew --no-daemon verifyReleaseDependencies
+```
 
 ## Full rebuild
 
-```bash
-./scripts/rebuild.sh
+After advancing the build number, use the canonical local entry point.
+
+```sh
+./scripts/rebuild.sh --info --warning-mode fail
 ```
 
-This runs `./gradlew --no-daemon clean build docsCheck`. Checks cover release
-metadata and current documentation, the launcher property references, both JAR
-descriptors, the mappings namespace, and all packaged classes. Plugin classes must
-target Java 25; bundled library classes may target older Java but cannot require
-newer or preview bytecode. Main and test class files must use major 69 without
-preview bytecode. `-Xlint:deprecation -Werror` remains enabled.
+This runs `./gradlew --no-daemon clean build docsCheck`. Compiler options include
+`--release 25 -Xlint:deprecation -Werror`. The checks cover Java 25 class headers
+(69.0) for plugin and test sources, compatible bundled bytecode, both descriptors,
+Mojang mappings namespace, manifest, embedded metadata, filename and current
+documentation. Tests exercise actual JVM selection and child processes, config
+migration, bad settings, icon failures, grouping, holes, marker identity,
+ownership and reconciliation. Results are in `build/test-results/test/`
+and `build/reports/tests/test/`.
 
-Four JUnit toolchain regression tests check the actual test-worker Java version,
-vendor, and selected home; plugin and test bytecode; and child JVMs launched from
-both `JAVA_HOME` and `PATH`. These verify build infrastructure. The separate
-populated Paper fixture below provides plugin integration coverage.
+Only use `build/libs/1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar` at runtime.
+The thin variant omits the relocated BMUtils and bStats libraries.
+Use `./gradlew --no-daemon --offline docsCheck verifyReleaseDependencies`
+for documentation and dependency checks without compiling. The full build
+already runs `verifyReleaseArtifact`, which can trigger compilation.
+Inspect existing release files without running compile-dependent tasks.
+The checksum file is a release record created after the build. For a new
+candidate, run `shasum -a 256 "$jar" > "$jar.sha256"` from `build/libs/` with
+`jar` set to the new shaded filename. Record that hash independently in the
+release evidence. For an existing candidate, compare against that record
+and check the supplied checksum file without regenerating it.
 
-To report the actual Gradle JVM, compiler executable, and test launcher paths,
-versions, and vendors without a rebuild, run:
-
-```bash
-./gradlew --no-daemon verifyJavaToolchains
+```sh
+cd build/libs
+shasum -a 256 -c 1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar.sha256
+unzip -p 1MB-PlotMarkers-v2.0.6-040-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
 ```
-
-The full rebuild also runs this task. Inspect `build/test-results/test/` and
-`build/reports/tests/test/` for test results; test output records actual worker and
-child JVM identities. Report successful execution and any failures from the
-current run rather than treating toolchain configuration alone as verification.
-
-Install only `build/libs/1MB-PlotMarkers-v2.0.4-034-j25-26.3.jar`. The thin JAR
-requires externally supplied BMUtils and bStats; artifact checks cover it, but
-the maintained runtime smoke test uses the shaded JAR.
 
 ## Isolated populated fixture
 
-Use `servers/Paper-26.3-stable-034/`. Preserve `servers/Paper-26.2/`,
-`servers/Paper-26.3/`, `servers/Paper-26.3-stable/`, and
-`servers/jdk-refresh-031/` as historical rollback fixtures. Use only local,
-disposable instances for integration tests. All worlds,
-databases, downloads, JARs and raw evidence remain ignored by Git.
+Use macOS, Python 3.11+ and the local Oracle installations. Set `PAPER90` and
+`PAPER91` to **private test input directories** with the corresponding server
+JAR, cached game resources, Flow Math library files and exact providers pinned
+in `scripts/fixture.py`. The fixture additionally needs the retained 036 test
+world, SQLite files, icon, config and its existing EULA acceptance. It copies
+the world with APFS copy-on-write. Never point a launcher at an input directory.
 
-The former shared test server at
-`/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
-(confirmed 2026-10-25). This repository-local fixture remains the maintained
-test environment. No replacement shared deployment target is designated; see
-[deployment guidance](installation.md#deployment-target). Historical release
-records retain their original deployment paths and receipts.
-
-The stable fixture is a separate filesystem copy of the build 033
-populated fixture. It includes `spawn/`, local PlotSquared SQLite databases,
-PlotMarkers config and icon, BlueMap assets and maps, and Multiverse world
-configuration. It runs only BlueMap, PlotSquared, WorldEdit, Multiverse-Core, and
-PlotMarkers. Use the [verified versions](releases/2.0.4-build-034-paper-26.3-stable.md#runtime-targets).
-CMI, LuckPerms, DiscordSRV and other optional plugins are absent.
-Do not copy production credentials. Disable bStats/BlueMap metrics and PlotSquared
-Mojang/background UUID lookups; use the fixture's existing local records.
-
-Bind Minecraft and BlueMap to `127.0.0.1`. Ports are 28773 (TCP game), 28774
-(UDP query, disabled), 28775 (TCP RCON, disabled), and 28776 (TCP BlueMap).
-The smoke test checks that all four ports are free before every launch. Keep
-Paper exploit protections at safe defaults, including duplication, unsafe portal,
-tripwire bypass, and oversized-component sanitizer settings.
-
-PaperScript in this disposable instance uses `STABLE` for `default_channel` and
-`check_latest_channel_only`, with session `plotmarkers-paper-26-3-034`. Download
-and verify only the reviewed build:
-
-```bash
-cd servers/Paper-26.3-stable-034
-./paperscript.sh --yes --no-metadata-cache download --version 26.3 --build 263 --channel STABLE
-./paperscript.sh verify
+```sh
+python3 -B scripts/fixture.py "$PAPER90" --paper-build 90
+python3 -B scripts/fixture.py "$PAPER91" --paper-build 91
+python3 -B scripts/smoke-test.py --paper-build 90 --failure-paths
+python3 -B scripts/smoke-test.py --paper-build 91 --failure-paths
+python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode no-multiverse
+python3 -B scripts/smoke-test.py --paper-build 91 --without-multiverse --runs 1 --map-options
 ```
 
-Install the shaded JAR as the sole PlotMarkers JAR in the fixture's `plugins/`
-folder, then from the repository root run:
+Pass `--baseline` with a private prior run's `markers.json` to compare
+content independent of internal keys and polygon order. For unlabeled
+popups from older builds, compare geometry and styles separately from the
+new owner and date checks.
+For fresh retries use `--suffix` when preparing and pass the new directory as
+the first smoke-test argument. Each fixture has a unique name under
+`servers/Paper-26.4.1-beta-040-<build>-<mode>`. The populated 90/91 port ranges
+are 28800–28803 and 28820–28823 for game, disabled query, disabled RCON and
+BlueMap, respectively. Add 4 for the local world loader without Multiverse,
+8 for synthetic gameplay, or 12 for map plugin coexistence. The launcher
+checks all four ports, provider and server hashes, the plugin allowlist and
+loopback bindings before startup.
+It restricts network connections to localhost via macOS sandbox-exec.
+DiscordSRV, management, external player lookups, skins and metrics stay off.
 
-```bash
-python3 scripts/smoke-test.py --failure-paths
+The smoke harness checks runtime and compile API identities separately,
+safe Paper settings, diagnostic commands, exactly one shared quit handler,
+361 POIs and 114 outlines, icon bytes, repeated reloads, missing icon fallback,
+unmapped worlds, malformed YAML, recovery, restart, four dimension saves and
+clean exit. After each stop, it compares plugin files, saved player files and
+Paper's user cache byte for byte. It compares PlotSquared storage and user
+cache rows logically because SQLite can rewrite a file without changing rows.
+The alternate loader uses `servers/upgrade-034/fixture-world-loader/`.
+Repeat the alternate loader commands for #90 with `PAPER90`. The
+`--map-options` check adds a temporary second map definition, verifies
+custom height, line and fill styles, anchors and map-specific icon bytes,
+tests an unknown map ID and restores the original settings.
+Keep evidence under ignored `servers/verification-040/`. For a manual console
+use `./scripts/start-test-server.sh` on a prepared #91 fixture only, or pass
+a verified fixture path. Exit with `stop`.
+
+See the [current release evidence](releases/2.0.6-build-040-paper-26.4.1-beta.md)
+and [previous 26.4 record](releases/2.0.4-build-036-paper-26.4-alpha.md).
+
+## Coexistence and synthetic gameplay
+
+For the additional 372-plot dataset, set `PLOT_DB` to a stopped, checkpointed
+private test copy of PlotSquared's `storage.db`. The two Paper input directories
+must include the hash-pinned standalone MapHide and BlueMapAddons builds. Change
+the build and corresponding input variable together to repeat on #90.
+
+```sh
+python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode coexistence --plot-database "$PLOT_DB"
+python3 -B scripts/smoke-test.py --paper-build 91 --coexistence --counts 372 119
 ```
 
-The harness resolves Oracle 27 through the shared helper before changing fixture
-data. `--java-home /absolute/path/to/installed/oracle-jdk-home` may select another
-installed Oracle 27; other major versions and vendors are rejected. The JSON
-summary records the selected runtime home and its actual version/vendor.
+The gameplay mode uses the retained local world loader to generate new terrain
+and an empty plot database. Only this fixture disables the whitelist and allows
+two synthetic clients. The launcher limits networking to loopback. Keep the
+default populated fixture separate from the gameplay test. The browser check
+uses installed Node, Playwright and Chrome with a fresh profile. When needed
+set `NODE_PATH` to the installed modules directory. Omit `--browser` only when
+recording that the popup check was skipped.
 
-The Python 3 standard-library harness performs two complete startup/shutdown
-cycles per invocation. It checks generated diagnostics, invalid arguments,
-integration availability, the plot world generator, 361 POIs and 114 shapes over
-BlueMap HTTP, custom icon bytes, two reloads per cycle, and identical marker
-content after restart. Paper's `dumplisteners` command verifies one POI and one
-shape quit listener at startup and after each reload. Marker checks query the
-running HTTP server after fresh creation logs. BlueMap's marker-file exports
-are optional.
-It requires all four dimensions to save, process exit 0,
-and no linkage, task, enable, or disable errors. It also checks that PlotMarkers
-configuration/icons and the logical contents of the local PlotSquared database
-are unchanged. `--failure-paths` temporarily removes an icon and adds an unmatched
-map entry, verifies warnings and continued marker generation, and restores both.
-Run it only against a disposable fixture.
-
-To exercise PlotMarkers without Multiverse-Core, use the disposable
-`servers/Paper-26.3-stable-034-no-multiverse/` copy. It uses loopback ports
-28783–28786. Remove the Multiverse-Core JAR from the copy and install the local
-`fixture-world-loader.jar` from `servers/upgrade-034/fixture-world-loader/`.
-This test helper loads the existing `minecraft:builders` dimension with the
-PlotSquared generator after PlotSquared and before BlueMap and PlotMarkers.
-Then run:
-
-```bash
-python3 scripts/smoke-test.py servers/Paper-26.3-stable-034-no-multiverse --without-multiverse --runs 1
+```sh
+python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode gameplay
+python3 -B scripts/gameplay-test.py --paper-build 91 --browser
+# Wait for the previous fixture to release its four ports before starting the next one.
+python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode gameplay --suffix claims
+python3 -B scripts/gameplay-test.py --paper-build 91 --suffix claims --claims --browser
+# A separate fresh world isolates the merged-deletion regression.
+python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode gameplay --suffix merged
+python3 -B scripts/gameplay-test.py --paper-build 91 --suffix merged --merged-delete second
 ```
 
-The harness checks that PlotMarkers reports Multiverse-Core as unavailable and
-still generates and reloads both marker sets.
+Repeat with `PAPER90` and 90. For a fresh repeat, give both scripts the same
+`--suffix`. No client connects to a shared server. Player commands use the
+server-assigned UUID for ownership transfer. After a kick, macOS may hold a
+closed TCP connection in TIME_WAIT. The restart test waits for normal binds
+to succeed without overriding another listener. The separate `--claims`
+scenario exercises competing claims, a timestamp refresh on quit, an
+offline-owner popup with second-resolution dates and an automatic claim.
+It restores the original date format. The `--merged-delete` test requires both
+layers to be empty after deletion, before any reload. It then verifies the
+empty result after a reload and in the stopped SQLite database. Use
+`--merged-delete base` on #90 to repeat the original failure case and
+`--merged-delete second` on #91 to delete from the other cell. The
+full two-player scenario deletes from the base on both Paper builds.
+The gameplay client supports only
+these two fixed loopback ports and the 26.4.1 test protocol. It does not need
+player credentials. Check the [release record](releases/2.0.6-build-040-paper-26.4.1-beta.md)
+for executed coverage and limitations.
 
-Evidence is written to `servers/verification-034/<run-id>/`: console and Paper
-logs, HTTP marker snapshots, and a JSON summary. The
-[build 034 verification record](releases/2.0.4-build-034-paper-26.3-stable.md) records
-actual results, dependency versions, warnings and limitations. Historical
-[build 033](releases/2.0.4-build-033-paper-26.3-stable.md),
-[build 032](releases/2.0.4-paper-26.3.md) and
-[build 031](releases/2.0.3-build-031-tests.md) records remain unchanged.
+## Verify saved markers
 
-For an interactive console instead, run `./scripts/start-test-server.sh` after
-checking the ports. Useful commands are `version`, `plugins`, `plotmarkers info`,
-`plotmarkers version`, `plotmarkers status`, `plotmarkers debug`,
-`mv info minecraft:builders`, `bluemap reload`, and `stop`.
+After the six populated scenarios stop, run the following from the worktree.
+
+```sh
+python3 -B scripts/verify-markers.py --full
+```
+
+This checks both datasets against their stopped local PlotSquared databases,
+the Paper user cache and the PlotSquared name cache. It independently checks
+pin placement, owner labels, date availability, the mixed-owner group,
+polygon edges, areas and holes. The test only prints aggregate counts.
+Keep the fixtures and all raw data private.
+
+The failure scenarios also test a read-only admin check, a border change
+through a plugin-only reload, overlapping requests, bad YAML, stale worlds,
+invalid IDs and icon failures. A rejected edit must preserve the previous
+map. After a BlueMap restart, the plugin can recover malformed YAML using
+the last working settings in memory. A fresh process with broken YAML must
+report failure until the file is corrected and reloaded.
 
 ## Build 033 toolchain verification, 2026-10-25
 
@@ -247,8 +299,9 @@ The tested shaded JAR was published in the [build 033 GitHub release](https://gi
 On a disposable copy, connect a Java player and, when Floodgate is available, a
 Bedrock player. Use known local UUID records, including a renamed account.
 
-1. As a non-op, run all PlotMarkers diagnostics and tab completion. These commands
-   intentionally require no permission. Check PlotSquared denies unauthorized
+1. As a non-op, run all PlotMarkers diagnostics and tab completion. The public commands
+   need no permission. Check that admin completions stay hidden and both
+   check and reload are denied without `plotmarkers.admin`. Check PlotSquared denies unauthorized
    claims/deletes and that denied operations leave marker data unchanged.
 2. With appropriate PlotSquared permissions, claim, transfer, merge, unlink and
    delete disposable plots. Verify POI owners and shape boundaries after each

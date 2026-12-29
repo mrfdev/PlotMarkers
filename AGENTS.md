@@ -1,27 +1,33 @@
-## Maintained release and test server
+## Maintained release and test servers
 
-- Current release: 2.0.4 build 034, Paper 26.3 build 263 STABLE, API coordinate
-  `io.papermc.paper:paper-api:26.3.build.263-stable`. Use the STABLE channel for future builds and testing.
-- Build with `./scripts/rebuild.sh`: installed Oracle JDK 25 runs Gradle and compiles
-  plugin and test sources; installed Oracle JDK 27 runs automated tests and their
-  child JVMs. Both source sets target Java 25 bytecode. Reuse build 034 for verification retries.
-- Run the ignored `servers/Paper-26.3-stable-034/` instance on JDK 27 using
-  `./scripts/start-test-server.sh`. PaperScript uses STABLE and session
-  `plotmarkers-paper-26-3-034`; local ports are 28773 (TCP game), 28774 (UDP query,
-  disabled), 28775 (TCP RCON, disabled), and 28776 (TCP BlueMap). Check availability
-  before startup. Keep DiscordSRV inactive.
-- Preserve `servers/Paper-26.2/`, `servers/Paper-26.3/`, `servers/Paper-26.3-stable/`,
-  and `servers/jdk-refresh-031/` as rollback material.
-- The former shared test server at
-  `/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
-  (confirmed 2026-10-25). No replacement shared deployment target is designated.
-  Do not recreate that path or use historical deployment receipts as a current
-  destination. Future shared-server deployments need a user-specified destination;
-  the repository-local fixture above remains the maintained test environment.
-- Follow [testing](docs/testing.md) and [the upgrade record](docs/releases/2.0.4-build-034-paper-26.3-stable.md).
-  Start Paper compatibility reviews at <https://docs.papermc.io/llms.txt>, then
-  consult official docs and exact-version Javadocs. Keep exploit protections at
-  their safe defaults and keep all server data and JARs out of Git.
+- Current release: 2.0.6 build 040, Paper 26.4.1 build 91 BETA,
+  `io.papermc.paper:paper-api:26.4.1.build.91-beta`. Exercise the same
+  standalone PlotMarkers JAR on #90 (compatibility) and #91 (target).
+  Never bundle it with BlueMapAddons or 1MB-Library.
+- **Before every new plugin compile**, including a fix, a deliberate recompile
+  or a retry after failure, advance `releaseBuild` in `gradle.properties`
+  to the next unused number above the highest known attempt, package or
+  deployment. Check local and remote history, branches, worktrees, private
+  candidates, failed attempts, verification records, archives and installed
+  JARs. Preserve zero padding. Never reuse a number, undo a failed reservation
+  or rename an old JAR. Testing an existing artifact consumes no number.
+  Update current release references before building. Keep old evidence intact.
+- Use `./scripts/rebuild.sh` with strict SHA-256 verification. Local attempt
+  records under `servers/build-attempts/` survive clean. The local guard
+  complements the broader search above. Follow [testing](docs/testing.md)
+  and the [upgrade record](docs/releases/2.0.6-build-040-paper-26.4.1-beta.md).
+- Prepare fresh macOS fixtures with `python3 -B scripts/fixture.py`.
+  Only use `./scripts/start-test-server.sh` or the harnesses against
+  disposable copies under ignored `servers/`. Check ports before startup.
+  Keep loopback isolation, query/RCON/management off, DiscordSRV inactive
+  and exploit protections at safe defaults. Keep licensed material, raw logs,
+  player data, server data, backups and JARs private and out of Git.
+- Preserve the 26.3 build 035 and 26.4 build 036 fixtures and JARs under
+  `servers/archive/`, all earlier rollback material, and the historical
+  26.2 tags, evidence and archives. Never start, deploy, publish or push to
+  a shared or live destination without separate explicit authorization.
+- Begin Paper reviews at <https://docs.papermc.io/llms.txt>, then consult the
+  official docs, roadmap, deprecations, defaults and exact-build API/Javadocs.
 
 ## Installed Java toolchains
 
@@ -45,8 +51,8 @@
 - Run `./gradlew --no-daemon verifyJavaToolchains` to report actual Gradle,
   compiler, and test JVM paths, versions, and vendors. The full rebuild runs four
   toolchain regression tests and verifies Java 25 bytecode for main and test classes.
-  Run `python3 scripts/smoke-test.py --failure-paths` separately against the prepared
-  disposable fixture to cover Paper integration. Its `--java-home` override must
+  Run `python3 -B scripts/smoke-test.py --paper-build N --failure-paths` against each
+  prepared disposable fixture (N is 90 or 91) to cover Paper integration. Its `--java-home` override must
   also select an installed Oracle JDK 27. Follow [testing](docs/testing.md) and
   record actual verification results and remaining manual limitations.
 

@@ -1,15 +1,23 @@
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+
 plugins {
     id "java"
-    id "com.gradleup.shadow" version "9.3.2"
+    id "com.gradleup.shadow" version "9.6.1"
 }
 
 group = "com.bobcat00"
 description = "Add PlotSquared plot markers to BlueMap"
 
+Properties releasePins = new Properties()
+file("gradle.properties").withInputStream { releasePins.load(it) }
 def requiredProperty = { String name ->
     String value = providers.gradleProperty(name).orNull
     if (value == null || value.isBlank()) {
         throw new GradleException("Missing required release property: ${name}")
+    }
+    if (value != releasePins.getProperty(name)) {
+        throw new GradleException("Do not override release property ${name}. Edit gradle.properties before compiling.")
     }
     value
 }
@@ -33,8 +41,8 @@ if (!(releaseBuild ==~ /\d{3,}/)) {
 if (javaTargetVersion != 25) {
     throw new GradleException("PlotMarkers releases must target Java 25, got ${javaTargetVersion}")
 }
-if (paperTargetVersion != "26.3" || paperChannel != "stable") {
-    throw new GradleException("PlotMarkers releases must target Paper 26.3 STABLE")
+if (paperTargetVersion != "26.4.1" || paperChannel != "beta") {
+    throw new GradleException("Select the reviewed Paper 26.4.1 BETA target")
 }
 if (!(paperApiBuild ==~ /[1-9]\d*/) || !(paperServerSha256 ==~ /[0-9a-f]{64}/)) {
     throw new GradleException("Pin a numeric Paper build and its official server SHA-256")
@@ -87,14 +95,28 @@ def verifyJavaToolchains = tasks.register("verifyJavaToolchains") {
 
 dependencies {
     compileOnly "io.papermc.paper:paper-api:${paperApiVersion}"
-    compileOnly "com.intellectualsites.plotsquared:plotsquared-core:7.6.0"
-    compileOnly "com.sk89q.worldedit:worldedit-core:7.4.4"
-    compileOnly "de.bluecolored:bluemap-api:2.7.8"
+    compileOnly "com.intellectualsites.plotsquared:plotsquared-core:7.6.1"
+    compileOnly "com.sk89q.worldedit:worldedit-core:7.4.6"
+    compileOnly "de.bluecolored:bluemap-api:2.8.4"
 
-    implementation "com.technicjelle:BMUtils:5.0.1"
-    implementation "org.bstats:bstats-bukkit:3.1.0"
+    implementation("com.technicjelle:BMUtils:5.1.0") {
+        exclude group: "org.jetbrains", module: "annotations"
+    }
+    implementation "org.bstats:bstats-bukkit:3.2.1"
 
     testImplementation "junit:junit:4.13.2"
+    testImplementation "io.papermc.paper:paper-api:${paperApiVersion}"
+    testImplementation "de.bluecolored:bluemap-api:2.8.4"
+}
+
+tasks.register("verifyReleaseDependencies") {
+    group = "verification"
+    description = "Resolve all release and test dependencies without compiling the plugin."
+    doLast {
+        ["compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath"].each { name ->
+            logger.lifecycle("{}: {} files", name, configurations.getByName(name).resolve().size())
+        }
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -105,6 +127,43 @@ tasks.withType(JavaCompile).configureEach {
     options.release.set(javaTargetVersion)
     options.release.disallowChanges()
     options.compilerArgs.addAll(["-Xlint:deprecation", "-Werror"])
+}
+
+// Keep attempts outside build/ so even a failed javac followed by clean cannot reuse a number.
+def attempts = file("servers/build-attempts")
+def unusedBuild = {
+    def previous = (attempts.list() ?: []).findAll { it ==~ /[0-9]+/ }.collect { it.toInteger() }
+    [file("build/libs"), file("servers/archive")].each { directory ->
+        (directory.list() ?: []).each { name ->
+            def match = name =~ /PlotMarkers-v?\d+\.\d+\.\d+-(\d+)-/
+            if (match.find()) previous.add(match.group(1).toInteger())
+        }
+    }
+    if (previous && releaseBuild.toInteger() <= previous.max()) {
+        throw new GradleException("Build ${releaseBuild} is not new. Check all release evidence and advance releaseBuild above ${previous.max()} before compiling.")
+    }
+}
+tasks.register("verifyUnusedBuildNumber") {
+    group = "verification"
+    description = "Check local build reservations and archives without consuming a number."
+    doLast { unusedBuild() }
+}
+tasks.named("clean") {
+    doFirst {
+        // Protect the last working artifact on an accidental repeat of the canonical rebuild.
+        if (gradle.taskGraph.hasTask(":compileJava")) unusedBuild()
+    }
+}
+tasks.named("compileJava") {
+    inputs.property("releaseBuild", releaseBuild)
+    options.incremental = false
+    outputs.doNotCacheIf("Each numbered release needs a fresh compile") { true }
+    doFirst {
+        unusedBuild()
+        Files.createDirectories(attempts.toPath())
+        Files.writeString(attempts.toPath().resolve(releaseBuild), artifactFileName + "\n",
+                StandardOpenOption.CREATE_NEW)
+    }
 }
 
 // Applies to the unit-test worker and any future integration Test tasks/forks.
@@ -141,8 +200,11 @@ tasks.named("processResources") {
 
 tasks.named("jar") {
     archiveFileName.set(thinArtifactFileName)
+    filesMatching("plotmarkers-release.properties") {
+        filter { line -> line.startsWith("artifact.filename=") ? "artifact.filename=${thinArtifactFileName}" : line }
+    }
     manifest {
-        attributes("paperweight-mappings-namespace": "mojang")
+        attributes("paperweight-mappings-namespace": "mojang", "Implementation-Version": "${pluginVersion}-${releaseBuild}")
     }
 }
 
@@ -151,7 +213,7 @@ tasks.named("shadowJar") {
     relocate "com.technicjelle", "com.bobcat00.plotmarkers.technicjelle"
     relocate "org.bstats", "com.bobcat00.plotmarkers.bstats"
     manifest {
-        attributes("paperweight-mappings-namespace": "mojang")
+        attributes("paperweight-mappings-namespace": "mojang", "Implementation-Version": "${pluginVersion}-${releaseBuild}")
     }
 }
 
@@ -215,12 +277,12 @@ tasks.register("verifyReleaseMetadata") {
         ["paperTarget", "paperApiBuild", "paperChannel", "paperServerSha256", "releaseBuild"].each { property ->
             requireContains(file("scripts/start-test-server.sh"), "release_property ${property}")
         }
-        requireContains(file("docs/testing.md"), "Paper ${paperTargetVersion} build ${paperApiBuild} STABLE")
+        requireContains(file("docs/testing.md"), "Paper ${paperTargetVersion} build ${paperApiBuild} ${paperChannel.toUpperCase(java.util.Locale.ROOT)}")
         requireContains(file("docs/testing.md"), "io.papermc.paper:paper-api:${paperApiVersion}")
         requireContains(file("docs/testing.md"), artifactFileName)
         requireContains(file("docs/plugin-docs.yml"), "java_target: ${javaTargetVersion}")
         requireContains(file("docs/plugin-docs.yml"), "paper_target: ${paperTargetVersion}")
-        requireContains(file("docs/plugin-docs.yml"), "paper_channel: STABLE")
+        requireContains(file("docs/plugin-docs.yml"), "paper_channel: ${paperChannel.toUpperCase(java.util.Locale.ROOT)}")
         requireContains(file("docs/plugin-docs.yml"), "paper_build: ${paperApiBuild}")
 
         def trackedReleaseText = files(
@@ -301,11 +363,12 @@ tasks.register("verifyReleaseArtifact") {
                         throw new GradleException("${fileName}: missing descriptor value ${expected}")
                     }
                 }
-                byte[] generatedMetadata = layout.buildDirectory.file("resources/main/plotmarkers-release.properties").get().asFile.bytes
+                String generatedMetadata = layout.buildDirectory.file("resources/main/plotmarkers-release.properties").get().asFile.getText("UTF-8")
                 byte[] packagedMetadata = jar.getInputStream(jar.getJarEntry("plotmarkers-release.properties")).withCloseable {
                     it.readAllBytes()
                 }
-                if (!java.util.Arrays.equals(generatedMetadata, packagedMetadata)) {
+                if (generatedMetadata.replace(artifactFileName.toString(), fileName.toString()) != new String(packagedMetadata, "UTF-8")
+                        || jar.manifest.mainAttributes.getValue("Implementation-Version") != "${pluginVersion}-${releaseBuild}") {
                     throw new GradleException("${fileName}: packaged release metadata drifted")
                 }
                 if (jar.manifest.mainAttributes.getValue("paperweight-mappings-namespace") != "mojang") {
@@ -313,6 +376,9 @@ tasks.register("verifyReleaseArtifact") {
                 }
                 jar.entries().each { entry ->
                     if (entry.name.endsWith(".class")) {
+                        if (!entry.name.startsWith("com/bobcat00/plotmarkers/")) {
+                            throw new GradleException("${fileName}: unexpected/unrelocated class ${entry.name}")
+                        }
                         new DataInputStream(jar.getInputStream(entry)).withCloseable { input ->
                             if (Integer.toUnsignedLong(input.readInt()) != 0xCAFEBABEL) {
                                 throw new GradleException("${fileName}: invalid class ${entry.name}")

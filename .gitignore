@@ -22,3 +22,4 @@ build/
 
 # Local test servers
 servers/
+__pycache__/

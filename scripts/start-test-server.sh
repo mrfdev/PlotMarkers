@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 077
 
 if [ "$#" -gt 1 ]; then
     echo "Usage: $0 [server-directory-under-servers]" >&2
@@ -18,28 +19,40 @@ paper_build=$(release_property paperApiBuild)
 paper_channel=$(release_property paperChannel)
 paper_sha256=$(release_property paperServerSha256)
 release_build=$(release_property releaseBuild)
-if [ "$paper_target" != 26.3 ] || [ "$paper_channel" != stable ]; then
-    echo "The test server must use the pinned Paper 26.3 STABLE release." >&2
-    exit 1
+cd "${1:-servers/Paper-${paper_target}-${paper_channel}-${release_build}-${paper_build}-populated}"
+case "$(pwd -P)" in
+    "$repo_root"/servers/Paper-26.4.1-beta-"$release_build"-*) ;;
+    *) echo "Only current, isolated test fixtures are allowed." >&2; exit 1 ;;
+esac
+fixture_build=$(sed -n '1p' .plotmarkers-fixture)
+fixture_mode=$(sed -n '2p' .plotmarkers-fixture)
+if [ "$fixture_build" = "$(release_property paperCompatibilityBuild)" ]; then
+    paper_build=$fixture_build
+    paper_sha256=$(release_property paperCompatibilitySha256)
 fi
+[ "$paper_target:$paper_channel:$paper_build" = "26.4.1:beta:$fixture_build" ] || exit 1
+python3 -B "$repo_root/scripts/fixture.py" "$(pwd -P)" --verify --paper-build "$paper_build" --mode "$fixture_mode"
 case "$paper_build" in ''|*[!0-9]*) echo "Invalid Paper build" >&2; exit 1 ;; esac
 case "$release_build" in ''|*[!0-9]*) echo "Invalid release build" >&2; exit 1 ;; esac
 case "$paper_sha256" in ''|*[!0-9a-f]*) echo "Invalid Paper SHA-256" >&2; exit 1 ;; esac
 [ "${#paper_sha256}" -eq 64 ] || { echo "Invalid Paper SHA-256" >&2; exit 1; }
 
-cd "${1:-servers/Paper-26.3-stable-034}"
-case "$(pwd -P)" in
-    "$repo_root"/servers/*) ;;
-    *) echo "Only isolated directories under $repo_root/servers are allowed." >&2; exit 1 ;;
-esac
 server_jar="Paper-${paper_target}-${paper_build}.jar"
 if [ ! -f "$server_jar" ]; then
     echo "Required server jar is missing: $PWD/$server_jar" >&2
     exit 1
 fi
 printf '%s  %s\n' "$paper_sha256" "$server_jar" | shasum -a 256 -c -
+test_session="plotmarkers-paper-$(printf '%s' "$paper_target" | tr '.' '-')-${paper_build}-${release_build}-${fixture_mode}"
 "$JAVA_HOME/bin/java" -version
-exec "$JAVA_HOME/bin/java" -Xms512M -Xmx2G -Dfile.encoding=UTF-8 -Djava.awt.headless=true \
+exec /usr/bin/sandbox-exec -p '(version 1)
+    (allow default)
+    (deny network-outbound)
+    (allow network-outbound (remote ip "localhost:*"))
+    (deny network-bind)
+    (allow network-bind (local ip "localhost:*"))' \
+    "$JAVA_HOME/bin/java" -Xms512M -Xmx2G -Dfile.encoding=UTF-8 -Djava.awt.headless=true \
+    -XX:ActiveProcessorCount=4 -Dterminal.jline=false -Dapple.awt.UIElement=true \
     --enable-native-access=ALL-UNNAMED \
-    -Dterminal.ansi=false "-Dplotmarkers.test-session=plotmarkers-paper-26-3-${release_build}" \
+    -Dterminal.ansi=false "-Dplotmarkers.test-session=$test_session" \
     -jar "$server_jar" --nogui
