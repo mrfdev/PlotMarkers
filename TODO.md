@@ -1,5 +1,10 @@
 # PlotMarkers roadmap
 
+## 2.0.6 · Merge and publish to GitHub
+
+- [ ] Preserve all uncommitted changes and untracked files on `master`. Keep `maintenance/2.0.5` available for fixes.
+- [ ] Merge `next/2.0.6` into `master`, commit the result, push to GitHub and verify the remote commit. Leave the live server untouched.
+
 ## 2.0.7 · Map display and privacy
 
 - [ ] Offer one pin per merged property. Keep separate pins when ownership differs and position each pin inside its property, including irregular plots with holes.
