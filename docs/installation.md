@@ -11,7 +11,6 @@
 
 The plugin compiles against `io.papermc.paper:paper-api:26.3.build.263-stable` and targets Java 25 bytecode.
 It compiles against `com.intellectualsites.plotsquared:plotsquared-core:7.6.0`.
-See the [verification record](releases/2.0.4-build-034-paper-26.3-stable.md) for the exact tested plugin versions.
 
 ## Build From Source
 
@@ -39,21 +38,11 @@ build/libs/1MB-PlotMarkers-v2.0.4-034-j25-26.3.jar
 
 Do not install the `thin` jar unless you are intentionally managing the shaded dependencies yourself.
 
-See [build and runtime verification](testing.md) for toolchain diagnostics and
-local Paper 26.3 build 263 STABLE integration tests on Oracle JDK 27.
-
 ## Deployment target
 
-The former shared test server at
-`/Users/floris/MinecraftServer/test-1mb-3.14-mc-26.3/` no longer exists
-(confirmed 2026-10-25). No replacement shared-server destination is designated.
-Future shared-server deployments need a current destination supplied by the user;
-do not recreate the old directory. Paths and receipts in `docs/releases/` describe
-historical deployments and remain unchanged.
-
-The repository-local `servers/Paper-26.3-stable-034/` fixture remains available for
-[isolated verification](testing.md#isolated-populated-fixture). The installation
-steps below apply once a destination server has been identified.
+Choose the server that hosts the intended PlotSquared worlds and BlueMap maps.
+Confirm the destination and retain a backup before replacing an installed JAR.
+The former shared test server has been retired.
 
 ## Server Install
 
