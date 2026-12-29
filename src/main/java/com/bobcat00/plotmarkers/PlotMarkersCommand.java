@@ -25,8 +25,10 @@ public final class PlotMarkersCommand implements BasicCommand
     private static final String DOCS_URL = "https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/";
     private static final List<String> SUBCOMMANDS = List.of("info", "version", "status", "debug", "map", "mine", "here");
 
+    static final String INSPECT_USAGE = "Usage: /plotmarkers inspect <x;z> [world [area]]";
     static final String ADMIN = "plotmarkers.admin";
-    private static final List<String> ADMIN_COMMANDS = List.of("info", "version", "status", "debug", "map", "mine", "here", "check", "reload");
+    private static final List<String> ADMIN_COMMANDS = List.of("info", "version", "status", "debug", "map", "mine", "here",
+            "check", "reload", "worlds", "inspect", "refresh");
 
     private final PlotMarkers plugin;
 
@@ -47,6 +49,24 @@ public final class PlotMarkersCommand implements BasicCommand
         }
 
         String action = args[0].toLowerCase(Locale.ROOT);
+        if (ADMIN_COMMANDS.contains(action) && !SUBCOMMANDS.contains(action) && !sender.hasPermission(ADMIN))
+        {
+            sender.sendMessage("You do not have permission to use this command.");
+            return;
+        }
+        if (action.equals("inspect"))
+        {
+            if (args.length < 2 || args.length > 4) sender.sendMessage(INSPECT_USAGE);
+            else plugin.listeners().inspect(sender, args[1], args.length >= 3 ? args[2] : null,
+                    args.length == 4 ? args[3] : null);
+            return;
+        }
+        if (action.equals("refresh"))
+        {
+            if (args.length > 2) sender.sendMessage("Usage: /plotmarkers refresh [world]");
+            else plugin.listeners().refresh(sender, args.length == 2 ? args[1] : null);
+            return;
+        }
         if (action.equals("map") || action.equals("mine") || action.equals("here"))
         {
             if (args.length > (action.equals("here") ? 1 : 2)) sendUsage(sender, label);
@@ -65,13 +85,9 @@ public final class PlotMarkersCommand implements BasicCommand
             case "version" -> sendVersion(sender);
             case "status" -> sendStatus(sender);
             case "debug" -> sendDebug(sender);
-            case "check", "reload" -> {
-                if (!sender.hasPermission(ADMIN))
-                    sender.sendMessage("You do not have permission to use this command.");
-                else
-                    plugin.listeners().request(sender, args[0].equalsIgnoreCase("check")
-                            ? MarkerPlan.Mode.CHECK : MarkerPlan.Mode.RELOAD);
-            }
+            case "worlds" -> plugin.listeners().listWorlds(sender);
+            case "check", "reload" -> plugin.listeners().request(sender,
+                    action.equals("check") ? MarkerPlan.Mode.CHECK : MarkerPlan.Mode.RELOAD);
             default -> sendUsage(sender, label);
         }
     }
@@ -86,7 +102,8 @@ public final class PlotMarkersCommand implements BasicCommand
         }
         if (args.length != 1)
         {
-            return Collections.emptyList();
+            if (plugin == null || source == null) return Collections.emptyList();
+            return plugin.listeners().suggest(args, source.getSender().hasPermission(ADMIN));
         }
 
         String prefix = args[0].toLowerCase(Locale.ROOT);
@@ -105,7 +122,10 @@ public final class PlotMarkersCommand implements BasicCommand
         sender.sendMessage(Component.text("Use /" + label + " status for integration health or /"
                 + label + " debug for release details.", NamedTextColor.WHITE));
         if (sender.hasPermission(ADMIN))
+        {
             sender.sendMessage("Use /plotmarkers check before /plotmarkers reload.");
+            sender.sendMessage("Admin: /plotmarkers worlds, inspect <x;z> [world [area]], refresh [world]");
+        }
         sender.sendMessage(Component.text("Docs: ", NamedTextColor.GRAY)
                 .append(Component.text(DOCS_URL, NamedTextColor.GREEN)
                         .clickEvent(ClickEvent.openUrl(DOCS_URL))));

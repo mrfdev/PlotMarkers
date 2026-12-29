@@ -136,6 +136,9 @@ class Session:
         return player
 
     def send(self, player, command, expected):
+        # Pace the non-op as a real player. Paper's normal spam protection stays enabled.
+        if player.name == GUEST:
+            time.sleep(1.25)
         before = len(player.messages)
         player.command(command)
         self.wait(lambda: any(expected in msg for msg in player.messages[before:]),
@@ -245,6 +248,67 @@ class Session:
         self.command("plotmarkers reload", "Reload complete.")
         self.markers({"1;1": OWNER, "2;1": OWNER}, {"1;1": OWNER})
 
+    def find_plots(self, owner, guest):
+        # Both players own one cell after transfer. Only the exact public binding should yield a link.
+        config = self.work / "plugins/PlotMarkers/config.yml"
+        original = config.read_bytes()
+        public = (b"public-map-url: https://maps.example.org/server\n" + original
+                  + b"\n    public-map-id: builders\n    show-owner-name: false\n"
+                  + b"    show-first-played: false\n    show-last-seen: false\n")
+        root = b"https://maps.example.org/server/#builders"
+        def linked(player, command, suffix):
+            start = len(player.messages)
+            self.send(player, "plotmarkers " + command, root + suffix)
+            replies = [m for m in player.messages[start:] if root in m]
+            assert any(b"open_url" in msg and root + suffix in msg for msg in replies)
+            assert all(b"Owner:" not in m and b"Last seen:" not in m and b"First played:" not in m for m in replies)
+            return replies
+        try:
+            config.write_bytes(public)
+            self.command("plotmarkers check", "Check passed.")
+            self.command("plotmarkers reload", "Reload complete.")
+            self.command("plotmarkers map builders", root.decode())
+            self.command("plotmarkers worlds", "builders (public)")
+            self.move(guest, 155)
+            linked(guest, "map", b"")
+            linked(guest, "here", b":155:63:52:260:0:0:0:0:perspective")
+            for player, x in [(owner, 52), (guest, 155)]:
+                replies = linked(player, "mine", f":{x}:63:52:".encode())
+                assert len(replies) == 1 and f":{x}:63:52:".encode() in replies[0]
+            self.send(guest, "plotmarkers mine 0", b"start at 1")
+            self.send(guest, "plotmarkers mine 2", b"Choose a page from 1 to 1")
+            self.send(guest, "plotmarkers map missing", b"No public plot map")
+            self.move(guest, 258)
+            self.send(guest, "plotmarkers here", b"This plot is unclaimed.")
+            self.move(guest, 103)
+            self.send(guest, "plotmarkers here", b"road")
+            self.send(owner, "plotmarkers inspect 2;1", b"pin: present")
+            self.send(owner, "plotmarkers refresh builders", b"Refresh complete.")
+            linked(guest, "mine", b":155:63:52:")
+            # Six cells owned by the operator span two pages. Keep the guest's plot out of both.
+            extra = [258, 361, 464, 567, 670]
+            for x in extra:
+                self.move(owner, x)
+                self.claim(owner)
+            for page, count, button, target in [(1, 5, b"Next", 2), (2, 1, b"Previous", 1)]:
+                start = len(owner.messages)
+                self.send(owner, "plotmarkers mine " + str(page), button)
+                replies = owner.messages[start:]
+                assert any(b"run_command" in m and f"/plotmarkers mine {target}".encode() in m for m in replies)
+                links = [m for m in replies if root in m]
+                assert len(links) == count and all(b":155:63:52:" not in msg for msg in links)
+                assert (b":670:63:52:" in links[-1]) == (page == 2)
+            for x in extra:
+                self.move(owner, x)
+                self.send(owner, "plot delete", b"has been deleted")
+            self.checks.append("public links, privacy, ownership transfer and pagination")
+            print("PASS", self.checks[-1], flush=True)
+        finally:
+            config.write_bytes(original)
+        self.command("plotmarkers reload", "Reload complete.")
+        self.send(guest, "plotmarkers map builders", b"No public plot map")
+        self.markers({"1;1": OWNER, "2;1": GUEST}, {"1;1": OWNER, "2;1": GUEST})
+
     def exercise(self, browser):
         first = {"1;1": OWNER}
         both = {**first, "2;1": OWNER}
@@ -259,22 +323,29 @@ class Session:
                                      ("plotmarkers version", ARTIFACT.encode()),
                                      ("plotmarkers debug", b"26.4.1.build.91-beta"),
                                      ("plotmarkers:plotmarkers status", b"Markers: ready"),
-                                     ("plotmarkers invalid", b"Usage: /plotmarkers [info|version|status|debug]")]:
+                                     ("plotmarkers invalid", b"Usage: /plotmarkers [info|version|status|debug|map|mine|here]")]:
                 self.send(other, command, message)
-            for command in ("plotmarkers check", "plotmarkers:plotmarkers reload"):
+            for command in ("plotmarkers check", "plotmarkers:plotmarkers reload", "plotmarkers worlds",
+                            "plotmarkers inspect 1;1 builders", "plotmarkers refresh", "plotmarkers:plotmarkers refresh builders"):
                 self.send(other, command, b"You do not have permission to use this command.")
             other.complete("/plotmarkers ")
             self.wait(lambda: other.suggestions, "non-op tab completion")
             suggestions = other.suggestions[-1]
-            assert all(word in suggestions for word in (b"info", b"debug", b"version", b"status"))
-            assert b"check" not in suggestions and b"reload" not in suggestions
+            assert all(word in suggestions for word in (b"info", b"debug", b"version", b"status", b"mine", b"map", b"here"))
+            admin = (b"check", b"reload", b"worlds", b"inspect", b"refresh")
+            assert not any(word in suggestions for word in admin)
+            self.send(other, "plotmarkers map builders", b"No public plot map")
+            self.send(other, "plotmarkers mine", b"no claimed plots on public maps")
             self.command("op " + OWNER, "operator")
             user.complete("/plotmarkers ")
-            self.wait(lambda: any(b"check" in line and b"reload" in line for line in user.suggestions),
+            self.wait(lambda: any(all(word in line for word in admin) for line in user.suggestions),
                       "admin tab completion")
             for player in (user, other):
                 self.command("gamemode creative " + player.name)
             self.move(other, 50)
+            self.send(other, "plotmarkers here", b"No public plot map")
+            self.send(user, "plotmarkers worlds", b"builders")
+            self.send(user, "plotmarkers inspect 1;1 builders", b"unclaimed")
             self.send(other, "plot claim", b"plots.claim")
             time.sleep(1)
             self.markers({}, {})
@@ -287,6 +358,7 @@ class Session:
                 self.move(other, 360)
                 self.popup()
                 self.move(other, 50)
+            self.send(user, "plotmarkers inspect 1;1 builders", b"is claimed")
             # A duplicate claim and a non-owner delete must leave the plot intact.
             self.move(user, 50)
             self.send(other, "plot delete", b"plots.delete")
@@ -308,6 +380,7 @@ class Session:
             self.move(user, 155)
             self.send(user, "plot setowner " + expected_db["2;1"], b"successfully set the plot owner")
             self.markers(split, split)
+            self.find_plots(user, other)
             self.command("execute in minecraft:overworld run tp " + GUEST + " 0 100 0", "Teleported " + GUEST)
             self.command("kick " + GUEST + " fixture", "left the game")
             self.markers(split, split)

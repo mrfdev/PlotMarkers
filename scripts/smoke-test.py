@@ -256,6 +256,23 @@ def main():
         def check_admin_commands():
             # BlueMap can serve a cached response briefly. Wait for the new style, then
             # verify every marker independently of HTTP cache expiry and layer counts.
+            diagnostic("worlds", "builders", "area", "private")
+            diagnostic("mine", "Only players")
+            diagnostic("here", "Only players")
+            diagnostic("map", "No public plot maps")
+            diagnostic("inspect 1;1", "Specify a world")
+            diagnostic("inspect 1;1 missing", "No loaded plot world")
+            diagnostic("inspect 1;1 builders unknown", "No matching plot area")
+            diagnostic("inspect bad builders", "Usage: /plotmarkers inspect")
+            diagnostic("inspect 1;1 builders", "Plot 1;1", "is claimed", "builders", "pin: present")
+            diagnostic("refresh missing", "No active plot world")
+            before = len(read_log())
+            send("plotmarkers refresh builders\nplotmarkers refresh\nplotmarkers status")
+            wait_for(lambda text: all(item in text[before:] for item in
+                     ("Refreshing builders", "already in progress", "Refresh progress", "Refresh complete.")),
+                     "scoped refresh, progress and overlap protection", 35)
+            diagnostic("refresh", "Refreshing all", "Refresh complete.")
+            assert markers()[1] == first_marker_digest
             initial = read_log().count("BlueMap reloaded!")
             asset = fixture / "bluemap/web/maps/builders/assets" / icon_name
             stamp = asset.stat().st_mtime_ns
@@ -282,6 +299,8 @@ def main():
                     assert config.read_bytes() == candidate
                     assert markers()[1] == replacement_digest, "A failed operation changed active layers"
                     diagnostic("status", "Markers: ready", "Last reload failed")
+                diagnostic("refresh builders", "Refresh complete.")
+                assert markers()[1] == replacement_digest, "Refresh read an unvalidated settings change"
                 before = len(read_log())
                 send("plotmarkers check\nplotmarkers reload")
                 wait_for(lambda text: "already in progress" in text[before:] and "Check failed:" in text[before:],
@@ -468,7 +487,7 @@ def main():
                 if not args.without_multiverse:
                     required.extend(["World Name: builders", "Generator: PlotSquared"])
                 wait_for(lambda text: all(item in text for item in required)
-                         and text.count("Usage: /plotmarkers [info|version|status|debug|check|reload]") == 2,
+                         and text.count("Usage: /plotmarkers [info|version|status|debug|map|mine|here|check|reload|worlds|inspect|refresh]") == 2,
                          "diagnostics, integrations and invalid arguments")
                 check_quit_handlers()
                 data, marker_digest = markers()

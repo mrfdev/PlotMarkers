@@ -4,6 +4,14 @@
 
 PlotMarkers shows plot information on BlueMap. When you open the server map, you can see plot markers and plot outlines for supported PlotSquared worlds.
 
+## Find a plot in chat
+
+- `/plotmarkers map` opens the current world's map. Specify a world with `/plotmarkers map builders`.
+- `/plotmarkers mine` lists your plots, five cells per page. Choose **Next**, **Previous** or a page number such as `/plotmarkers mine 2`.
+- `/plotmarkers here` shows the claimed cell you are standing on.
+
+Select **Open map** to open BlueMap in your browser. Only worlds shared by staff appear. You stay in place in game.
+
 ## How Players Use It
 
 Open BlueMap and look for the plot layers. Their default names are `Plots` and `Shapes`. Worlds can have different names, starting visibility and zoom ranges.
@@ -40,7 +48,7 @@ A merged property may have one pin with its base plot ID and cell count. If the 
 
 ## Permissions or Rank Requirements
 
-Everyone can use the four commands above. Configuration checks and reloads are for admins.
+Everyone can use these commands. Map links appear only for worlds shared by staff. Inspection, refresh and configuration commands are for admins.
 
 Access to claim, merge, delete, or manage plots is controlled by PlotSquared and the server's normal rank permissions.
 

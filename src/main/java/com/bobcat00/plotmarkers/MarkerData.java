@@ -36,6 +36,18 @@ record MarkerData(Key plot, double centerX, double y, double centerZ, Owner owne
 
     record Key(String world, String area, int x, int z)
     {
+        static Key parse(String world, String area, String coordinates)
+        {
+            if (!coordinates.matches("-?[0-9]{1,10};-?[0-9]{1,10}")) return null;
+            int separator = coordinates.indexOf(';');
+            try
+            {
+                return new Key(world, area, Integer.parseInt(coordinates.substring(0, separator)),
+                        Integer.parseInt(coordinates.substring(separator + 1)));
+            }
+            catch (NumberFormatException ignored) { return null; }
+        }
+
         String id()
         {
             // IDs are local to a map. Delimit both coordinates and distinguish plot areas.

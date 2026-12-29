@@ -12,6 +12,23 @@ import static org.junit.Assert.*;
 public class CommandTest
 {
     @Test
+    public void inspectKeepsTheExactWorldAndAreaAndRejectsBadCoordinates()
+    {
+        assertEquals(new MarkerData.Key("a.b", "south", -3, 0), MarkerData.Key.parse("a.b", "south", "-3;0"));
+        for (String id : List.of("0", "1:2", "1;2;3", "1; 0", "2147483648;0", "1;1.0", "1;-"))
+            assertNull(id, MarkerData.Key.parse("plots", null, id));
+    }
+
+    @Test
+    public void pagesArePositiveAndDoNotWrapOnLargeInput()
+    {
+        assertEquals(1, PlotFinder.pageNumber(null));
+        assertEquals(23, PlotFinder.pageNumber("23"));
+        for (String page : List.of("0", "2.5", "-1", "2147483648", "99999999999999999999", ""))
+            assertEquals(0, PlotFinder.pageNumber(page));
+    }
+
+    @Test
     public void publicDiagnosticsHaveNoPermissionGateAndCompleteOnlyTheFirstArgument()
     {
         // Suggestions and access must not need a player, plugin state or any online services.

@@ -19,7 +19,7 @@ import de.bluecolored.bluemap.api.BlueMapMap;
 /** File-worker preparation. Only the server thread binds or changes marker sets. */
 record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<String> problems)
 {
-    enum Mode { START, CHECK, RELOAD }
+    enum Mode { START, CHECK, RELOAD, REFRESH }
     record Target(String world, BlueMapMap map, String iconUrl, String publicUrl)
     {
         String mapping() { return world + " -> " + map.getId(); }
