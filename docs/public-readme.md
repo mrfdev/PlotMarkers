@@ -1,0 +1,17 @@
+# PlotMarkers
+
+PlotMarkers displays PlotSquared claims on BlueMap. Select a plot world
+and turn on **Plots** for clickable markers and **Shapes** for boundaries.
+Select a marker to see the plot ID and available owner details.
+
+## If markers are missing
+
+1. Check that the selected map covers a PlotSquared world. Enable both marker
+   sets in the BlueMap menu.
+2. Run `/plotmarkers status` to check the map integrations.
+3. If the problem persists, tell staff which world and plot ID you checked.
+   Use `/plotmarkers version` to include the installed build in your report.
+
+Use PlotSquared to claim or change a plot. PlotMarkers displays the result.
+Run `/plotmarkers info` to reopen the
+[guide](https://docs.1moreblock.com/custom-server-plugins/plotmarkers/).

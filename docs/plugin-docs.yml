@@ -3,9 +3,10 @@ name: PlotMarkers
 category: custom-server-plugin
 summary: Shows PlotSquared plot owners and boundaries on BlueMap.
 main_command: /plotmarkers
-docs_url: https://docs.1moreblock.com/player-guides/custom-server-plugins/plotmarkers/
+docs_url: https://docs.1moreblock.com/custom-server-plugins/plotmarkers/
 player_guide: player-guide.md
 technical_readme: ../README.md
+public_readme: public-readme.md
 java_target: 25
 paper_target: 26.3
 paper_channel: STABLE

@@ -1,0 +1,4 @@
+# Paths relative to docs/. Keep internal instructions and release evidence private.
+agents
+releases
+testing.md
