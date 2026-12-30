@@ -54,6 +54,7 @@ import com.plotsquared.core.events.post.PostPlotDeleteEvent;
 import com.plotsquared.core.events.post.PostPlotMergeEvent;
 import com.plotsquared.core.events.post.PostPlotUnlinkEvent;
 import com.plotsquared.core.plot.PlotArea;
+import com.plotsquared.core.plot.PlotId;
 
 import de.bluecolored.bluemap.api.BlueMapAPI;
 
@@ -61,7 +62,21 @@ public final class Listeners implements Listener
 {
     private static final int STARTUP_DELAY_TICKS = 40;
 
-    private record Generation(MarkerPlan plan, Map<String, MapLayers> layers, MarkerUpdates updates) {}
+    // Each world keeps its own queue so a targeted refresh never resets a different world's updates.
+    private record Generation(MarkerPlan plan, Map<String, MapLayers> layers, Map<String, MarkerUpdates> updates)
+    {
+        void tick() { updates.values().forEach(u -> u.tick(updates.size())); }
+        boolean ready() { return updates.values().stream().allMatch(MarkerUpdates::ready); }
+        int processed() { return updates.values().stream().mapToInt(MarkerUpdates::processed).sum(); }
+        int pendingCount() { return updates.values().stream().mapToInt(MarkerUpdates::pendingCount).sum(); }
+        void detach() { layers.values().forEach(MapLayers::detach); }
+        void request(MarkerData.Key key, boolean deletion)
+        {
+            var queue = updates.get(key.world());
+            if (queue != null) queue.request(key, deletion);
+        }
+        void refreshOwner(UUID owner) { updates.values().forEach(u -> u.refreshOwner(owner)); }
+    }
 
     private final PlotMarkers plugin;
     private final PlotSquared plots;
@@ -86,6 +101,9 @@ public final class Listeners implements Listener
     private String failure;
     private long waitUntil;
     private String lastRejected;
+    private long nextProgress;
+    private volatile Map<String, List<String>> areaSuggestions = Map.of();
+    private volatile List<String> mapSuggestions = List.of();
 
     Listeners(PlotMarkers plugin, PlotSquared plots)
     {
@@ -114,7 +132,7 @@ public final class Listeners implements Listener
         scheduler.cancelTasks(plugin);
         HandlerList.unregisterAll(this);
         files.shutdownNow();
-        if (active != null) active.updates().detach();
+        if (active != null) active.detach();
         plots.getEventDispatcher().unregisterListener(this);
     }
 
@@ -126,6 +144,29 @@ public final class Listeners implements Listener
             return;
         }
         begin(operation, sender);
+    }
+
+    void refresh(CommandSender sender, String world)
+    {
+        if (closed || generation != revision.get() || delay > 0 || mode != null)
+        {
+            sender.sendMessage("A PlotMarkers operation is already in progress. Try again shortly.");
+            return;
+        }
+        if (active == null || active.updates().isEmpty() || world != null && !active.updates().containsKey(world))
+        {
+            sender.sendMessage("No active plot world matches. Check /plotmarkers worlds and reload if needed.");
+            return;
+        }
+        var plan = active.plan();
+        var targets = plan.targets().stream().filter(t -> world == null || t.world().equals(world)).toList();
+        mode = Mode.REFRESH;
+        requester = sender;
+        started = System.nanoTime();
+        nextProgress = started + 2_000_000_000L;
+        // Reuse the published settings and assets. Never apply pending config edits on a refresh.
+        loading = CompletableFuture.completedFuture(new MarkerPlan(plan.config(), targets, plan.names(), new ArrayList<>()));
+        sender.sendMessage("Refreshing " + (world == null ? "all active worlds" : world) + ". See /plotmarkers status.");
     }
 
     private Set<String> worlds()
@@ -174,6 +215,11 @@ public final class Listeners implements Listener
 
     private void reject(String reason)
     {
+        if (mode == Mode.REFRESH)
+        {
+            finish("Refresh failed: " + reason + " Previous layers retained. Check /plotmarkers worlds and retry.");
+            return;
+        }
         if (mode == Mode.START) failure = reason;
         if (mode == Mode.RELOAD) lastRejected = reason;
         finish((mode == Mode.CHECK ? "Check failed: " : "Reload failed: ") + reason);
@@ -186,12 +232,14 @@ public final class Listeners implements Listener
         {
             generation = current;
             finish("BlueMap changed. Try again after marker setup.");
-            if (active != null) active.updates().detach();
+            if (active != null) active.detach();
             active = null;
+            areaSuggestions = Map.of();
+            mapSuggestions = List.of();
             delay = STARTUP_DELAY_TICKS;
         }
         if (delay > 0 && --delay == 0) begin(Mode.START, null);
-        if (active != null) active.updates().tick();
+        if (active != null) active.tick();
         if (mode == null || revision.get() != current) return;
         if (!authorized())
         {
@@ -209,8 +257,13 @@ public final class Listeners implements Listener
             }
             if (staged != null)
             {
-                staged.updates().tick();
-                if (staged.updates().ready() && revision.get() == current) publish();
+                staged.tick();
+                if (mode == Mode.REFRESH && System.nanoTime() >= nextProgress)
+                {
+                    progress(requester);
+                    nextProgress = System.nanoTime() + 2_000_000_000L;
+                }
+                if (staged.ready() && revision.get() == current) publish();
             }
         }
         catch (RuntimeException ex)
@@ -267,20 +320,42 @@ public final class Listeners implements Listener
             reject(plan.problems().isEmpty() ? "No usable maps." : String.join(" ", plan.problems()));
             return;
         }
-        staged = new Generation(plan, layers, new MarkerUpdates(plots.getPlotAreaManager(), logger,
-                plan.config(), bindings, plan.names()));
+        Map<String, MarkerUpdates> queues = new LinkedHashMap<>();
+        bindings.forEach((world, maps) -> queues.put(world, new MarkerUpdates(plots.getPlotAreaManager(), logger,
+                plan.config(), Map.of(world, maps), plan.names())));
+        staged = new Generation(plan, layers, queues);
     }
 
     private void publish()
     {
+        if (mode == Mode.REFRESH)
+        {
+            var loaded = worlds();
+            for (String name : staged.updates().keySet())
+                if (!loaded.contains(name) || plugin.getServer().getWorld(name) == null)
+                {
+                    reject("World unavailable: " + name + ".");
+                    return;
+                }
+        }
         if (!authorized() || !MapLayers.publish(staged.layers(), installed()))
         {
             logger.warning("Cannot publish markers. Check permissions and marker set ownership.");
             reject("Check permissions and marker set ownership.");
             return;
         }
-        if (active != null) active.updates().detach();
+        if (mode == Mode.REFRESH)
+        {
+            active.layers().putAll(staged.layers());
+            active.updates().putAll(staged.updates());
+            updateSuggestions();
+            finish("Refresh complete. Scanned " + staged.processed() + " cells across " + staged.updates().size()
+                    + " world(s) in " + (System.nanoTime() - started) / 1_000_000 + " ms.");
+            return;
+        }
+        if (active != null) active.detach();
         active = staged;
+        updateSuggestions();
         plugin.config = active.plan().config();
         duration = (System.nanoTime() - started) / 1_000_000;
         failure = null;
@@ -288,9 +363,150 @@ public final class Listeners implements Listener
         finish("Reload complete. Marker layers rebuilt in " + duration + " ms.");
     }
 
+    private void updateSuggestions()
+    {
+        var areas = new HashMap<String, List<String>>();
+        for (var area : plots.getPlotAreaManager().getAllPlotAreas())
+            areas.computeIfAbsent(area.getWorldName(), ignored -> new ArrayList<>()).add(areaId(area));
+        areaSuggestions = Map.copyOf(areas);
+        mapSuggestions = active.plan().targets().stream().filter(t -> t.publicUrl() != null
+                && installed().containsKey(t.map().getId())).map(MarkerPlan.Target::world).sorted().toList();
+    }
+
+    // Completion can run outside the tick. Only read the published name snapshots.
+    List<String> suggest(String[] args, boolean admin)
+    {
+        var areas = areaSuggestions;
+        java.util.Collection<String> choices;
+        if (args.length == 2 && args[0].equalsIgnoreCase("map")) choices = mapSuggestions;
+        else if (!admin) return List.of();
+        else if (args.length == 2 && args[0].equalsIgnoreCase("refresh")
+                || args.length == 3 && args[0].equalsIgnoreCase("inspect")) choices = areas.keySet();
+        else if (args.length == 4 && args[0].equalsIgnoreCase("inspect")) choices = areas.getOrDefault(args[2], List.of());
+        else return List.of();
+        String prefix = args[args.length - 1];
+        return choices.stream().filter(s -> s.regionMatches(true, 0, prefix, 0, prefix.length())).sorted().toList();
+    }
+
+    private void progress(CommandSender sender)
+    {
+        sender.sendMessage("Refresh progress: " + (staged == null ? 0 : staged.processed())
+                + " cells scanned. Existing layers stay visible.");
+    }
+
+    void find(CommandSender sender, String command, String argument)
+    {
+        if (closed || generation != revision.get() || active == null)
+        {
+            sender.sendMessage("Plot maps are unavailable. Try again after marker setup.");
+            return;
+        }
+        var links = new java.util.TreeMap<String, String>();
+        var loaded = worlds();
+        for (var target : active.plan().targets())
+        {
+            MapLayers layers = active.layers().get(target.map().getId());
+            if (target.publicUrl() != null && loaded.contains(target.world()) && layers != null && layers.installed()
+                    && plugin.getServer().getWorld(target.world()) != null)
+                links.put(target.world(), target.publicUrl());
+        }
+        new PlotFinder(plots.getPlotAreaManager(), active.plan().config(), links).find(sender, command, argument);
+    }
+
+    private static String areaId(PlotArea area)
+    {
+        return area.getId() == null ? "-" : area.getId();
+    }
+
+    void listWorlds(CommandSender sender)
+    {
+        Set<String> names = worlds();
+        names.addAll(plugin.config.worlds().keySet());
+        if (names.isEmpty()) sender.sendMessage("No plot worlds are loaded or configured.");
+        for (String world : names)
+        {
+            List<String> areas = new ArrayList<>();
+            for (var area : plots.getPlotAreaManager().getAllPlotAreas())
+                if (world.equals(area.getWorldName())) areas.add(areaId(area));
+            var settings = plugin.config.worlds().get(world);
+            String state = areas.isEmpty() || plugin.getServer().getWorld(world) == null ? "missing"
+                    : settings == null ? "unconfigured" : settings.active() ? "enabled" : "disabled";
+            List<String> maps = new ArrayList<>();
+            if (active != null)
+            {
+                for (var target : active.plan().targets())
+                {
+                    if (!world.equals(target.world())) continue;
+                    String id = target.map().getId();
+                    MapLayers layers = installed().get(id);
+                    maps.add(id + (layers == null || !layers.installed() ? " (unavailable)"
+                            : target.publicUrl() == null ? " (private)" : " (public)"));
+                }
+            }
+            sender.sendMessage(world + " [" + state + "] areas: " + areas + ", maps: " + maps);
+        }
+    }
+
+    void inspect(CommandSender sender, String coordinates, String world, String areaName)
+    {
+        if (world == null && sender instanceof Player player) world = player.getWorld().getName();
+        if (world == null)
+        {
+            sender.sendMessage("Specify a world from /plotmarkers worlds. " + PlotMarkersCommand.INSPECT_USAGE);
+            return;
+        }
+        var key = MarkerData.Key.parse(world, areaName, coordinates);
+        if (key == null)
+        {
+            sender.sendMessage(PlotMarkersCommand.INSPECT_USAGE);
+            return;
+        }
+        if (!worlds().contains(world) || plugin.getServer().getWorld(world) == null)
+        {
+            sender.sendMessage("No loaded plot world with that name. See /plotmarkers worlds.");
+            return;
+        }
+        PlotArea match = null;
+        for (var area : plots.getPlotAreaManager().getAllPlotAreas())
+        {
+            if (!world.equals(area.getWorldName()) || areaName != null && !areaName.equals(areaId(area))) continue;
+            if (match != null)
+            {
+                sender.sendMessage("Ambiguous plot area. Specify an exact area from /plotmarkers worlds.");
+                return;
+            }
+            match = area;
+        }
+        var id = PlotId.of(key.x(), key.z());
+        if (match == null || !match.contains(id))
+        {
+            sender.sendMessage("No matching plot area for that cell. See /plotmarkers worlds.");
+            return;
+        }
+        var plot = match.getOwnedPlotAbs(id);
+        boolean claimed = plot != null && plot.getOwnerAbs() != null;
+        sender.sendMessage("Plot " + key.x() + ";" + key.z() + " in " + world + " area " + areaId(match)
+                + (claimed ? " is claimed." : " is unclaimed."));
+        var actual = new MarkerData.Key(world, match.getId(), key.x(), key.z());
+        MarkerUpdates updates = active == null ? null : active.updates().get(world);
+        if (updates == null)
+        {
+            sender.sendMessage("No active plot layers for this world.");
+            return;
+        }
+        for (var target : active.plan().targets())
+        {
+            if (!world.equals(target.world())) continue;
+            MapLayers layers = installed().get(target.map().getId());
+            sender.sendMessage(target.mapping() + " " + (layers == null || !layers.installed()
+                    ? "unavailable" : updates.describe(actual, layers)));
+        }
+    }
+
     void status(CommandSender sender)
     {
         boolean admin = sender.hasPermission(PlotMarkersCommand.ADMIN);
+        if (admin && mode == Mode.REFRESH) progress(sender);
         int maps = 0, pins = 0, outlines = 0;
         Set<String> detected = new TreeSet<>();
         if (active != null)
@@ -317,7 +533,7 @@ public final class Listeners implements Listener
         sender.sendMessage("Active worlds: " + detected.size() + ", maps: " + maps);
         sender.sendMessage("Pins: " + pins + ", outlines: " + outlines);
         if (active != null)
-            sender.sendMessage("Pending: " + active.updates().pendingCount() + ", initial build: " + duration + " ms");
+            sender.sendMessage("Pending: " + active.pendingCount() + ", initial build: " + duration + " ms");
         if (admin)
         {
             if (active != null) active.plan().problems().forEach(sender::sendMessage);
@@ -345,8 +561,8 @@ public final class Listeners implements Listener
         try
         {
             scheduler.runTask(plugin, () -> {
-                if (active != null) active.updates().request(key, deletion);
-                if (staged != null) staged.updates().request(key, deletion);
+                if (active != null) active.request(key, deletion);
+                if (staged != null) staged.request(key, deletion);
             });
         }
         catch (IllegalPluginAccessException ex)
@@ -360,8 +576,8 @@ public final class Listeners implements Listener
     {
         UUID uuid = event.getPlayer().getUniqueId();
         scheduler.runTaskLater(plugin, () -> {
-            if (active != null) active.updates().refreshOwner(uuid);
-            if (staged != null) staged.updates().refreshOwner(uuid);
+            if (active != null) active.refreshOwner(uuid);
+            if (staged != null) staged.refreshOwner(uuid);
         }, 4L);
     }
 }

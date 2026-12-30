@@ -27,6 +27,23 @@ worlds:
 
 Quote colors so YAML preserves the leading `#`. Use unquoted booleans and numbers.
 
+## Public map links
+
+Links are off by default. To share a map, add a top-level `public-map-url` and a `public-map-id` under the appropriate world. Merge these keys into your existing file.
+
+```yaml
+public-map-url: "https://maps.example.org/server/"
+worlds:
+  builders:
+    public-map-id: "builders"
+```
+
+Use the public HTTPS address of the BlueMap web app. A DNS hostname, optional port and simple path are supported. Omit credentials, query strings, encoded characters and fragments. PlotMarkers does not contact the URL. Confirm it works from a player's browser before sharing.
+
+Choose the exact, case-sensitive ID from `/plotmarkers worlds`. The ID must be assigned to that world. It cannot create a new binding or select an unrelated map. Leave a world's ID blank to keep it out of `map`, `mine` and `here`. Remove all public IDs before clearing the base address. Run `/plotmarkers check` and `/plotmarkers reload` after editing.
+
+These settings control links in chat. BlueMap access controls and [marker privacy](#privacy) are separate. Check what visitors can access from the public web app, including its map selector.
+
 ## Applying changes
 
 1. Save your edits. With `plotmarkers.admin`, run `/plotmarkers check` to validate the file against the loaded worlds, maps and local icons. This check makes no changes.
@@ -43,6 +60,7 @@ Both commands fill in missing defaults in memory only. An authorized BlueMap rel
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `public-map-url` | empty | Public HTTPS base address for [map links](#public-map-links). |
 | `date-format` | `MM/dd/yy` | Java `SimpleDateFormat` pattern for **First played** and **Last seen**. The popup omits each unavailable date. |
 
 ## Per-World Settings
@@ -56,6 +74,7 @@ worlds:
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `public-map-id` | empty | Exact BlueMap ID to share with players in this world. |
 | `enabled` | `true` | Set to `false` to skip this world, including map matching and icon loading. |
 | `markers-enabled` | `true` | Publish clickable plot pins. |
 | `outlines-enabled` | `true` | Publish plot boundaries. |

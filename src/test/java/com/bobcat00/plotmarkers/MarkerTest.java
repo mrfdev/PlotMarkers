@@ -25,7 +25,7 @@ import static org.junit.Assert.*;
 
 public class MarkerTest
 {
-    private static final Config.WorldSettings STYLE = new Config.WorldSettings(63, "", "test.png",
+    private static final Config.WorldSettings STYLE = new Config.WorldSettings(63, "", "", "test.png",
             15, 33, 0x3388ff, 0.1f, 0x4466dd, 1, 5, Config.Privacy.DEFAULT, false, true,
             Config.Layer.MARKERS, Config.Layer.OUTLINES);
     private static final ShapeMarkers.Grid GRID = new ShapeMarkers.Grid(103, 103, 0, 0);

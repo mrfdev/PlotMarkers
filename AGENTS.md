@@ -1,6 +1,6 @@
 ## Maintained release and test servers
 
-- Current release: 2.0.7 build 041, Paper 26.4.1 build 91 BETA,
+- Current release: 2.1.0 build 043, Paper 26.4.1 build 91 BETA,
   `io.papermc.paper:paper-api:26.4.1.build.91-beta`. Exercise the same
   standalone PlotMarkers JAR on #90 (compatibility) and #91 (target).
   Never bundle it with BlueMapAddons or 1MB-Library.
@@ -15,7 +15,7 @@
 - Use `./scripts/rebuild.sh` with strict SHA-256 verification. Local attempt
   records under `servers/build-attempts/` survive clean. The local guard
   complements the broader search above. Follow [testing](docs/testing.md)
-  and the [upgrade record](docs/releases/2.0.7-build-041-paper-26.4.1-beta.md).
+  and the [upgrade record](docs/releases/2.1.0-build-043-paper-26.4.1-beta.md).
 - Prepare fresh macOS fixtures with `python3 -B scripts/fixture.py`.
   Only use `./scripts/start-test-server.sh` or the harnesses against
   disposable copies under ignored `servers/`. Check ports before startup.

@@ -33,7 +33,7 @@ public final class PlotMarkers extends JavaPlugin
     public void onEnable()
     {
         releaseMetadata = ReleaseMetadata.load(this);
-        registerCommand("plotmarkers", "Shows PlotMarkers information, status, version, and diagnostics.",
+        registerCommand("plotmarkers", "Find plots on BlueMap and manage plot markers.",
                 new PlotMarkersCommand(this));
 
         listeners = new Listeners(this, new PlotAPI().getPlotSquared());

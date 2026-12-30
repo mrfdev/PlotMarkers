@@ -76,6 +76,19 @@ final class MarkerIndex
         return pending.isEmpty() ? null : pending.removeFirst();
     }
 
+    String describe(Key key, MapLayers layers)
+    {
+        Group group = drawn.get(key);
+        if (group == null) return "no indexed cell";
+        Key base = group.cells().getFirst();
+        String pin = layers.pois() == null ? "disabled" : layers.pois().get(key.id()) != null ? "present"
+                : layers.pois().get(base.id()) != null ? "shared" : "missing";
+        String outline = layers.shapes() == null ? "disabled"
+                : layers.shapes().get(group.prefix() + "0") == null ? "missing" : "present";
+        return "base " + base.x() + ";" + base.z() + ", cells: " + group.cells().size()
+                + ", pin: " + pin + ", outline: " + outline;
+    }
+
     boolean contains(Key key)
     {
         return drawn.containsKey(key);

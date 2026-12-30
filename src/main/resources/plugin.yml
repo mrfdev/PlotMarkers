@@ -7,5 +7,5 @@ depend: [BlueMap,PlotSquared]
 softdepend: ['Multiverse-Core']
 permissions:
   plotmarkers.admin:
-    description: Check and reload PlotMarkers settings and view map assignments
+    description: Inspect plots and worlds, refresh map layers, check and reload settings
     default: op

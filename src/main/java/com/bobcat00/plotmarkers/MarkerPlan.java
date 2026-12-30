@@ -19,8 +19,8 @@ import de.bluecolored.bluemap.api.BlueMapMap;
 /** File-worker preparation. Only the server thread binds or changes marker sets. */
 record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<String> problems)
 {
-    enum Mode { START, CHECK, RELOAD }
-    record Target(String world, BlueMapMap map, String iconUrl)
+    enum Mode { START, CHECK, RELOAD, REFRESH }
+    record Target(String world, BlueMapMap map, String iconUrl, String publicUrl)
     {
         String mapping() { return world + " -> " + map.getId(); }
     }
@@ -52,6 +52,7 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
         var selected = new TreeMap<String, Target>();
         var conflicts = new java.util.HashSet<String>();
         var images = new HashMap<String, byte[]>();
+        var links = new HashMap<String, String>();
         for (var entry : new TreeMap<>(config.worlds()).entrySet())
         {
             if (!entry.getValue().active()) continue;
@@ -86,9 +87,20 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
                 problems.add("No BlueMap definition for world " + world + ".");
                 problems.add("Known BlueMap map ids: " + api.getMaps().stream().map(BlueMapMap::getId).sorted().toList());
             }
+            // A link may only name an existing binding. Never fall back to another map.
+            String publicId = entry.getValue().publicMapId();
+            if (!publicId.isEmpty())
+            {
+                if (!publicId.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}") || !matches.containsKey(publicId))
+                    problems.add("Invalid public-map-id for " + world + ". Choose an exact map ID assigned to this world.");
+                else if (config.publicMapUrl().isEmpty())
+                    problems.add("Set public-map-url before enabling links for " + world + ".");
+                else if (id.isEmpty() || explicit.isPresent())
+                    links.put(publicId, config.publicMapUrl() + "#" + publicId);
+            }
             for (var map : matches.values())
             {
-                Target other = selected.putIfAbsent(map.getId(), new Target(world, map, null));
+                Target other = selected.putIfAbsent(map.getId(), new Target(world, map, null, links.get(map.getId())));
                 if (other != null)
                 {
                     conflicts.add(map.getId());
@@ -124,7 +136,7 @@ record MarkerPlan(Config config, List<Target> targets, OwnerNames names, List<St
                     problems.add("Cannot copy custom icon for " + target.map().getId() + ". Check BlueMap asset storage.");
                 }
             }
-            targets.add(new Target(target.world(), target.map(), url));
+            targets.add(new Target(target.world(), target.map(), url, target.publicUrl()));
         }
         return new MarkerPlan(config, targets, names, problems);
     }

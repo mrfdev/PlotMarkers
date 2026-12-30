@@ -60,6 +60,46 @@ public class MarkerPlanTest
     }
 
     @Test
+    public void invalidPublicMapLinksAreRejectedWithoutEchoingTheInput() throws Exception
+    {
+        for (String url : List.of("http://map.example.org/", "https://localhost/", "https://127.0.0.1/",
+                "https://name:secret@map.example.org", "https://map.example.org/?token=secret",
+                "https://map.example.org/#secret", "https://map.example.org/../admin", "https://map.example.org/%23secret",
+                "https://map.example.org:70000/"))
+        {
+            var plan = check("public-map-url: '" + url + "'\nworlds:\n  builders: {public-map-id: builders}\n", "builders");
+            assertTrue(url, plan.problems().stream().anyMatch(w -> w.contains("public-map-url")));
+            assertFalse(plan.problems().toString().contains("secret"));
+        }
+    }
+
+    @Test
+    public void publicIdsMustBeSafeAndBelongToTheirOwnWorld() throws Exception
+    {
+        for (String id : List.of("not_here", "builders:1:2", "builders#hidden", "../builders", " ", "BUILDERS"))
+        {
+            var plan = check("public-map-url: https://maps.example.org\nworlds:\n  builders: {public-map-id: '"
+                    + id + "'}\n", "builders");
+            assertTrue(id, plan.problems().stream().anyMatch(w -> w.contains("public-map-id")));
+        }
+    }
+
+    @Test
+    public void linksRequireAnExplicitPublicMapAndNeverUseFallbacks() throws Exception
+    {
+        String root = "public-map-url: https://maps.example.org:8443/server/map\n";
+        String world = "worlds:\n  builders: {public-map-id: builders}\n";
+        var allowed = check(root + world, "builders");
+        assertTrue(allowed.problems().isEmpty());
+        assertEquals("https://maps.example.org:8443/server/map/#builders", allowed.targets().getFirst().publicUrl());
+        assertNull(check(root, "builders").targets().getFirst().publicUrl());
+        assertNull(check(world, "builders").targets().getFirst().publicUrl());
+        assertNull(check(root + world.replace("public-map-id", "bluemap-map-id: removed, public-map-id"),
+                "builders").targets().getFirst().publicUrl());
+        assertTrue(check(root + world + "  extra: {bluemap-map-id: builders}\n", "builders", "extra").targets().isEmpty());
+    }
+
+    @Test
     public void twoLoadedWorldsCannotClaimTheSameMap() throws Exception
     {
         var plan = check("worlds:\n  extra: {bluemap-map-id: builders}\n", "extra", "builders");

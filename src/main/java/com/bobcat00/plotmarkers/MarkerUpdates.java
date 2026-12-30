@@ -47,6 +47,7 @@ final class MarkerUpdates
     private final SimpleDateFormat dates;
     private Iterator<Plot> initial;
     private int aliasTicks;
+    private int processed;
 
     MarkerUpdates(PlotAreaManager areas, Logger logger, Config config, Map<String, List<MapLayers>> maps,
                   OwnerNames names)
@@ -86,7 +87,9 @@ final class MarkerUpdates
         }
     }
 
-    void tick()
+    int processed() { return processed; }
+
+    void tick(int worlds)
     {
         long started = System.nanoTime();
         if (initial == null && ++aliasTicks == 10)
@@ -124,11 +127,12 @@ final class MarkerUpdates
                     return;
                 }
                 key = key(initial.next());
+                processed++;
                 if (index.contains(key)) continue;
             }
             refresh(key);
         }
-        while (System.nanoTime() - started < BUDGET_NANOS);
+        while (System.nanoTime() - started < BUDGET_NANOS / worlds);
     }
 
     private void logCount(String world, int count, String type)
@@ -229,6 +233,11 @@ final class MarkerUpdates
         double depth = (double) top.getZ() - bottom.getZ() + 1;
         return new ShapeMarkers.Grid(width, depth, bottom.getX() - (plot.getId().getX() - 1.0) * width,
                 bottom.getZ() - (plot.getId().getY() - 1.0) * depth);
+    }
+
+    String describe(Key key, MapLayers layers)
+    {
+        return index.describe(key, layers);
     }
 
     boolean ready()
