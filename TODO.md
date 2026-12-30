@@ -15,9 +15,9 @@
 
 ## 2.1.0 · Finding plots
 
-- [ ] Add clickable BlueMap links with a configurable public HTTPS base URL and validated world mappings.
-- [ ] Provide `/plotmarkers map`, `mine` (paginated, by server UUID) and `here` (current location). Handle console, private maps, unclaimed cells and missing worlds.
-- [ ] Add admin tools for `worlds`, `inspect <x;z>` and `refresh [world]` with explicit world/area selection, permissions, progress and safe retries.
+- [x] Add clickable BlueMap links with a configurable public HTTPS base URL and validated world mappings.
+- [x] Provide `/plotmarkers map`, `mine` (paginated, by server UUID) and `here` (current location). Handle console, private maps, unclaimed cells and missing worlds.
+- [x] Add admin tools for `worlds`, `inspect <x;z>` and `refresh [world]` with explicit world/area selection, permissions, progress and safe retries.
 
 ## 2.1.x · Scale and compatibility
 

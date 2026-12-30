@@ -1,12 +1,13 @@
 # PlotMarkers changelog
 
-## 2.1.0 build 043 · In development
+## 2.1.0 build 043 · 2026-12-30
 
 [Local build record](docs/releases/2.1.0-build-043-paper-26.4.1-beta.md) · [Player and admin commands](docs/commands.md)
 
 - Open public maps and find claimed cells in chat. List your plots by server UUID, five per page.
 - Keep links disabled until the administrator chooses an HTTPS address and exact public map IDs.
 - List worlds, inspect an individual cell and refresh the selected world's markers without applying file edits.
+- Verified locally with 50 automated tests and 12 integration scenarios across Paper 26.4.1 builds 90 and 91.
 
 ## 2.0.7 build 041 · 2026-12-29
 

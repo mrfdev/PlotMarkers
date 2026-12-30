@@ -6,11 +6,9 @@ PlotMarkers shows plot information on BlueMap. When you open the server map, you
 
 ## Find a plot in chat
 
-- `/plotmarkers map` opens the current world's map. Specify a world with `/plotmarkers map builders`.
-- `/plotmarkers mine` lists your plots, five cells per page. Choose **Next**, **Previous** or a page number such as `/plotmarkers mine 2`.
-- `/plotmarkers here` shows the claimed cell you are standing on.
+Run `/plotmarkers mine` and select **Open map** next to a plot to open BlueMap in your browser. You stay in place in game. Only worlds shared by staff appear.
 
-Select **Open map** to open BlueMap in your browser. Only worlds shared by staff appear. You stay in place in game.
+For more than five cells, select **Next** or **Previous**, or enter a page number such as `/plotmarkers mine 2`. A merged property can have several entries in this list even when the map shows a single pin.
 
 ## How Players Use It
 
@@ -41,6 +39,9 @@ A merged property may have one pin with its base plot ID and cell count. If the 
 
 | Command | Description |
 | --- | --- |
+| `/plotmarkers map [world]` | Get a link to the current world or a named one, such as `/plotmarkers map builders`. |
+| `/plotmarkers mine [page]` | List your claimed cells on public maps, five per page. |
+| `/plotmarkers here` | Get a link to the claimed cell under your feet. Roads and unclaimed cells have no link. |
 | `/plotmarkers info` | Shows what PlotMarkers does, the installed version, and a clickable documentation link. |
 | `/plotmarkers version` | Shows the installed release and build number. |
 | `/plotmarkers status` | Shows layer readiness, pin and outline counts, and pending updates. |
@@ -54,7 +55,7 @@ Access to claim, merge, delete, or manage plots is controlled by PlotSquared and
 
 ## Rewards, Costs, Limits, and Cooldowns
 
-PlotMarkers does not add rewards, costs, cooldowns, or repeatable reward claims. It only displays plot information on BlueMap.
+Viewing plots and following map links is free. PlotMarkers adds no rewards or cooldowns.
 
 ## Placeholders
 

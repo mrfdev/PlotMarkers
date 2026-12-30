@@ -17,7 +17,7 @@ Run `/plotmarkers` for the same help as `/plotmarkers info`. To claim or manage 
 | `/plotmarkers check` | Checks settings, loaded worlds, current BlueMap IDs, duplicate map assignments and local icon files. Leaves files and layers untouched. | `plotmarkers.admin` |
 | `/plotmarkers reload` | Validates the current settings and rebuilds only the PlotMarkers layers. A validation warning or error leaves the existing layers in place. | `plotmarkers.admin` |
 
-Operators have `plotmarkers.admin` by default. The first argument supports case-insensitive tab completion. Paper also registers the namespaced command `/plotmarkers:plotmarkers`.
+Operators have `plotmarkers.admin` by default. Use Tab to complete command names and public worlds for `map`. Admins can also complete worlds for `refresh` and worlds and areas for `inspect`. Use the exact spelling of the suggested name. Paper also registers `/plotmarkers:plotmarkers`.
 
 ## Finding plots
 
