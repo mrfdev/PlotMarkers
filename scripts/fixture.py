@@ -175,7 +175,11 @@ def prepare(source, build, mode, suffix, plot_database, compact=False):
     if mode not in ("no-multiverse", "gameplay"):
         for file in ("config.yml", "worlds.yml"):
             copy(SEED / "plugins/Multiverse-Core" / file, "plugins/Multiverse-Core/" + file)
-    if mode != "gameplay":
+    if mode == "gameplay":
+        # PlotSquared backs up merged cells concurrently. On a fresh world two
+        # workers can race to create the common parent on the first deletion.
+        (work / "plugins/PlotSquared/backups/builders").mkdir(parents=True)
+    else:
         db = "plugins/PlotSquared/storage.db"
         origin = plot_database or SEED / db
         for extension in ("-wal", "-journal"):

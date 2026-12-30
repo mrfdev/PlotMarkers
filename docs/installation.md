@@ -42,7 +42,7 @@ validated on each invocation. Rechecking an existing JAR does not require
 a build. Use only this shaded artifact.
 
 ```text
-build/libs/1MB-PlotMarkers-v2.1.0-043-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar
 ```
 
 ## Deployment target

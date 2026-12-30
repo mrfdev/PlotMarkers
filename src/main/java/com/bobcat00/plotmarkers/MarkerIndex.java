@@ -4,6 +4,7 @@
 package com.bobcat00.plotmarkers;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -99,7 +100,14 @@ final class MarkerIndex
     {
         // The event can refer to any member, including a plot that no longer exists.
         List<Key> cells = plots.stream().map(MarkerData::plot).toList();
-        Set<Key> retained = Set.copyOf(cells);
+        // Adjacent plot coordinates cluster in the flat table used by Set.copyOf.
+        // Bucketed lookup keeps checking every former member cheap on large merges.
+        Set<Key> retained = switch (cells.size())
+        {
+            case 0 -> Set.of();
+            case 1 -> Set.of(cells.getFirst());
+            default -> new HashSet<>(cells);
+        };
         removeGroup(seed, retained, maps);
         for (Key key : cells) removeGroup(key, retained, maps);
         pending.remove(seed); // already re-read, even on a delete

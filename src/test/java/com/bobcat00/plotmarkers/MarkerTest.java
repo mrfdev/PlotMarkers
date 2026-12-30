@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import com.bobcat00.plotmarkers.MarkerData.Key;
 import com.bobcat00.plotmarkers.MarkerData.Owner;
+import com.flowpowered.math.vector.Vector2d;
 import com.flowpowered.math.vector.Vector2i;
 
 import de.bluecolored.bluemap.api.markers.MarkerSet;
@@ -173,6 +174,53 @@ public class MarkerTest
         counts(2, 2);
         assertTrue(map.pois().getMarkers().containsKey(a.plot().id()));
         assertTrue(map.pois().getMarkers().containsKey(c.plot().id()));
+    }
+
+    @Test
+    public void rectangleOutlinesMatchTheOriginalTraceIncludingWindingAndOffsets()
+    {
+        var grid = new ShapeMarkers.Grid(103, 91, 17, -8);
+        for (int width : List.of(1, 2, 64))
+        {
+            for (int depth : List.of(1, 3, 64))
+            {
+                List<MarkerData> group = new ArrayList<>();
+                for (int z = -32; z < depth - 32; z++)
+                    for (int x = -17; x < width - 17; x++) group.add(cell(x, z));
+                double west = -18 * 103 + 17, north = -33 * 91 - 8;
+                double east = west + width * 103, south = north + depth * 91;
+                Vector2d[] expected = {Vector2d.from(east, north), Vector2d.from(east, south),
+                        Vector2d.from(west, south), Vector2d.from(west, north)};
+                var outlines = ShapeMarkers.create(group.getFirst(), group, grid, STYLE);
+                assertEquals(1, outlines.size());
+                assertTrue(outlines.getFirst().getHoles().isEmpty());
+                assertArrayEquals(expected, outlines.getFirst().getShape().getPoints());
+            }
+        }
+    }
+
+    @Test
+    public void largeMergeCanShrinkWhileDeletionChecksAndOtherEventsAreQueued()
+    {
+        List<MarkerData> group = new ArrayList<>();
+        for (int z = 1; z <= 64; z++)
+            for (int x = 1; x <= 64; x++) group.add(cell(x, z));
+        var base = group.getFirst();
+        var last = group.getLast();
+        update(base, group.toArray(MarkerData[]::new));
+        for (int i = 0; i < 100; i++) index.requestDeletion(last.plot());
+        assertEquals(4097, index.pendingCount());
+        index.request(base.plot());
+        update(last, group.subList(0, 4095).toArray(MarkerData[]::new));
+        counts(4095, 1);
+        assertFalse(index.contains(last.plot()));
+        assertNull(index.poll());
+        var checked = new java.util.HashSet<Key>();
+        for (int i = 0; i < 4096; i++) checked.add(index.pollDeletionCheck());
+        assertNull(index.pollDeletionCheck());
+        assertEquals(4095, checked.size());
+        for (int i = 0; i < 4095; i++) assertTrue(checked.contains(group.get(i).plot()));
+        assertEquals(0, index.pendingCount());
     }
 
     @Test

@@ -90,7 +90,7 @@ migration, bad settings, icon failures, grouping, holes, marker identity,
 ownership and reconciliation. Results are in `build/test-results/test/`
 and `build/reports/tests/test/`.
 
-Only use `build/libs/1MB-PlotMarkers-v2.1.0-043-j25-26.4.1.jar` at runtime.
+Only use `build/libs/1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar` at runtime.
 The thin variant omits the relocated BMUtils and bStats libraries.
 Use `./gradlew --no-daemon --offline docsCheck verifyReleaseDependencies`
 for documentation and dependency checks without compiling. The full build
@@ -104,8 +104,8 @@ and check the supplied checksum file without regenerating it.
 
 ```sh
 cd build/libs
-shasum -a 256 -c 1MB-PlotMarkers-v2.1.0-043-j25-26.4.1.jar.sha256
-unzip -p 1MB-PlotMarkers-v2.1.0-043-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
+shasum -a 256 -c 1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar.sha256
+unzip -p 1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
 ```
 
 ## Isolated populated fixture
@@ -138,13 +138,16 @@ popups from older builds, compare geometry and styles separately from the
 new owner and date checks.
 For fresh retries use `--suffix` when preparing and pass the new directory as
 the first smoke-test argument. Each fixture has a unique name under
-`servers/Paper-26.4.1-beta-043-<build>-<mode>`. The populated 90/91 port ranges
+`servers/Paper-26.4.1-beta-044-<build>-<mode>`. The populated 90/91 port ranges
 are 28800–28803 and 28820–28823 for game, disabled query, disabled RCON and
 BlueMap, respectively. Add 4 for the local world loader without Multiverse,
 8 for synthetic gameplay, or 12 for map plugin coexistence. The launcher
 checks all four ports, provider and server hashes, the plugin allowlist and
 loopback bindings before startup.
-It restricts network connections to localhost via macOS sandbox-exec.
+The macOS sandbox only allows loopback listeners and denies all new outbound
+connections from the server. A refused self-connection is required before
+launch. Java uses `scripts/fixture.hosts` for offline name resolution.
+Aether may report using localhost and providers may log failed update lookups.
 DiscordSRV, management, external player lookups, skins and metrics stay off.
 
 The smoke harness checks runtime and compile API identities separately,
@@ -171,11 +174,11 @@ Run `python3 -B scripts/verify-markers.py --full` after both builds have stopped
 It compares saved snapshots against local PlotSquared storage, checks holes
 and ownership, and checks the private merged snapshot from the browser runs.
 Keep the fixture databases, provider JARs and snapshots in place for this step.
-Keep evidence under ignored `servers/verification-043/`. For a manual console
+Keep evidence under ignored `servers/verification-044/`. For a manual console
 use `./scripts/start-test-server.sh` on a prepared #91 fixture only, or pass
 a verified fixture path. Exit with `stop`.
 
-See the [current release evidence](releases/2.1.0-build-043-paper-26.4.1-beta.md)
+See the [current release evidence](releases/2.1.1-build-044-paper-26.4.1-beta.md)
 and [previous 26.4 record](releases/2.0.4-build-036-paper-26.4-alpha.md).
 
 ## Coexistence and synthetic gameplay
@@ -191,7 +194,9 @@ python3 -B scripts/smoke-test.py --paper-build 91 --coexistence --counts 372 119
 ```
 
 The gameplay mode uses the retained local world loader to generate new terrain
-and an empty plot database. Only this fixture disables the whitelist and allows
+and an empty plot database. It pre-creates the shared PlotSquared backup
+directory for builders so parallel backups on the first merged deletion
+can create their own subdirectories safely. Only this fixture disables the whitelist and allows
 two synthetic clients. The launcher limits networking to loopback. Keep the
 default populated fixture separate from the gameplay test. The browser check
 uses installed Node, Playwright and Chrome with a fresh profile. When needed
@@ -227,7 +232,7 @@ renames and removes a PlotSquared alias, reloads BlueMap, and restores normal
 per-cell pins before unlink and transfer.
 The gameplay client supports only
 these two fixed loopback ports and the 26.4.1 test protocol. It does not need
-player credentials. Check the [release record](releases/2.1.0-build-043-paper-26.4.1-beta.md)
+player credentials. Check the [release record](releases/2.1.1-build-044-paper-26.4.1-beta.md)
 for executed coverage and limitations.
 
 ## Finding plots and refreshing
@@ -235,6 +240,13 @@ for executed coverage and limitations.
 The populated failure-path checks exercise console selection, permissions for player-only commands, unknown worlds and areas, malformed plot IDs, scoped refresh, progress, overlapping commands and a retry. The layer digest must survive a refresh with invalid settings on disk.
 
 The gameplay scenario starts with private links, verifies admin denial and tab completion, and then opts in the local test map using an example HTTPS address. The clients inspect the received Adventure actions without fetching the URL. Ownership transfer, pagination, unclaimed cells and roads use synthetic players. The harness restores the original file and verifies that map links disappear. Keep Paper's normal spam protection enabled.
+
+## Scale and performance
+
+See [measuring PlotMarkers at scale](scale.md) for the synthetic fixture
+generator, paired JAR timings, Paper queue and tick measurements, and privacy
+checks. See the [build 044 comparison](releases/2.1.1-build-044-paper-26.4.1-beta.md)
+for results and limits.
 
 ## Verify saved markers
 

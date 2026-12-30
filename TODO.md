@@ -21,6 +21,6 @@
 
 ## 2.1.x · Scale and compatibility
 
-- [ ] Benchmark thousands of cells, large merges, deletion scans, cold caches, reloads and concurrent changes. Record tick latency, queue size, memory use and time to readiness.
+- [x] Benchmark thousands of cells, large merges, deletion scans, cold caches, reloads and concurrent changes. Record tick latency, queue size, memory use and time to readiness. See [measurements](docs/releases/2.1.1-build-044-paper-26.4.1-beta.md) and [rerun instructions](docs/scale.md).
 - [ ] Extend the isolated matrix to real Floodgate/Bedrock clients, renamed accounts, economy-backed purchases and the complete server plugin mix.
 - [ ] Test unpublished world changes, config migrations, rollback and performance on each supported Paper update.
