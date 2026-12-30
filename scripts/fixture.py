@@ -26,7 +26,11 @@ MAP_HIDE = {
     "90": ("030", "faefc562ef8175565783859e7b29614b30d71f14dd6ff88346f3b24045fe1af9"),
     "91": ("032", "8153f1db4d24b9a7de810798a3a5828d24ffd715a4fa05df2c7ce1064f00f122"),
 }
-MODES = ("populated", "no-multiverse", "gameplay", "coexistence")
+MIX_MODES = ("mix", "mix-stock")
+MODES = ("populated", "no-multiverse", "gameplay", "coexistence", "compat", *MIX_MODES)
+STOCK_PLOTS = "plotsquared-bukkit-7.7.0-Premium.jar"
+CLIENT_MODES = ("gameplay", "compat")
+ECONOMY = ("Vault-1.7.4.jar", "CMILib1.6.1.6.jar", "CMI-9.8.12.3.jar")
 LOADER = "fixture-world-loader.jar"
 CACHED = {
     "cache/mojang_26.4.1.jar": "ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96",
@@ -69,21 +73,25 @@ def prefix(build):
 
 def providers(build, mode):
     jars = {**PROVIDERS, "worldedit-bukkit-7.4.7-SNAPSHOT-dist.jar": WORLD_EDIT[build][1]}
-    if mode in ("no-multiverse", "gameplay"):
+    if mode in ("no-multiverse", *CLIENT_MODES):
         # Multiverse autoload requires an existing dimension. Use the local generator
         # loader to create a clean builders world for the synthetic player checks.
         jars[LOADER] = "d8e2293b80240f879748d66638ad896f9dda6346fa624dd700797b71232b5228"
     else:
         jars["multiverse-core-5.9.0.jar"] = "5eef63454113aa9a0fe1b2e7a624c24b6020b0cbd16f9b2575b102a8f719de1c"
-    if mode == "coexistence":
+    if mode in ("coexistence", *MIX_MODES):
         number, expected = MAP_HIDE[build]
         jars[f"1MB-BlueMap-MapHide-v2.0.2-{number}-j25-26.3.jar"] = expected
         jars["1MB-BlueMapAddons-v0.3.4-023-j25-26.3.jar"] = "be017423098b4e45665bd67e8a8b3509f8caf424e062744999446da835f10a8b"
+    if mode == "mix-stock":
+        require(build == "91", "Only the #91 lab inventory has stock PlotSquared")
+        del jars[next(name for name in PROVIDERS if name.startswith("plotsquared-"))]
+        jars[STOCK_PLOTS] = "933a331d0a55258f2e7dd5c3e9fc2ff5e22627b785a8a81f14b7cb7e06582398"
     return jars
 
 
 def verify(work, build, mode, *, check_ports=True):
-    require(work.parent == SERVERS and work.name.startswith(prefix(build) + "-"),
+    require(work.resolve() == work and work.parent == SERVERS and work.name.startswith(prefix(build) + "-"),
             "Refusing to use a historical or external server directory")
     require((work / ".plotmarkers-fixture").read_text().splitlines() == [build, mode, ARTIFACT],
             "Unrecognized fixture, mode or artifact")
@@ -91,6 +99,14 @@ def verify(work, build, mode, *, check_ports=True):
     if (work / PATCHED_SERVER).exists():
         require(sha(work / PATCHED_SERVER) == PATCHED_SHA256[build], "Unexpected patched Paper runtime")
     jars = providers(build, mode)
+    if mode in ("compat", *MIX_MODES):
+        from mix_inputs import mix_jars, verify_mix
+        extras = mix_jars(build)
+        if mode in MIX_MODES:
+            verify_mix(work, build)
+            jars.update(extras)
+        else:
+            jars.update({name: extras[name] for name in ECONOMY})
     jars[ARTIFACT] = sha(ROOT / "build/libs" / ARTIFACT)
     plugins = work / "plugins"
     require({p.name for p in plugins.glob("*.jar")} == jars.keys() and not list((plugins / "update").glob("*.jar")),
@@ -100,13 +116,17 @@ def verify(work, build, mode, *, check_ports=True):
     server = properties(work / "server.properties")
     require(server["server-ip"] == "127.0.0.1" and server["enable-query"] == server["enable-rcon"] == "false"
             and server.get("management-server-enabled") == "false", "Unsafe fixture bindings")
-    require(server.get("white-list", "true") == ("false" if mode == "gameplay" else "true"),
-            "Only the fresh synthetic gameplay world may accept loopback test players")
+    require(server.get("white-list", "true") == ("false" if mode in CLIENT_MODES else "true"),
+            "Only fresh synthetic client fixtures may accept loopback test players")
     web = (plugins / "BlueMap/webserver.conf").read_text()
     require(re.search(r'^ip:\s*"127\.0\.0\.1"\s*$', web, re.M), "BlueMap must bind to loopback")
     port = int(re.search(r"^port:\s*(\d+)", web, re.M)[1])
     ports = [int(server[k]) for k in ("server-port", "query.port", "rcon.port")] + [port]
-    require(len(set(ports)) == 4, "Duplicate fixture ports")
+    if mode in MIX_MODES:
+        ports.extend(base + int(build) for base in (28900, 29000, 29100, 29200))
+        for filename, config in bridge_bindings(build).items():
+            require((work / filename).read_text() == config, f"Unexpected bridge binding or settings in {filename}")
+    require(len(set(ports)) == len(ports), "Duplicate fixture ports")
     if not check_ports:
         return  # Copying inputs needs no network. The launcher always probes before starting Paper.
     for number in ports:
@@ -132,6 +152,41 @@ def compact_world(source, destination):
         target = destination / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["/bin/cp", "-c", str(path), str(target)], check=True)
+
+
+def configure_bridge(work, build, write):
+    from uuid import uuid4
+    from zipfile import ZipFile
+
+    with ZipFile(work / "plugins/floodgate-spigot.jar") as plugin:
+        defaults = plugin.read("config.yml").decode()
+    write("plugins/floodgate/config.yml", defaults.replace("enabled: true", "enabled: false")
+          .replace("enable-global-linking: true", "enable-global-linking: false")
+          .replace("${metrics.uuid}", str(uuid4())))
+    for filename, config in bridge_bindings(build).items():
+        write(filename, config)
+
+
+def bridge_bindings(build):
+    geyser = f"""bedrock:
+  address: 127.0.0.1
+  port: {28900 + int(build)}
+  clone-remote-port: false
+  transport: both
+  webrtc-port: {29100 + int(build)}
+  signaling:
+    mode: builtin
+    builtin:
+      stun-discovery: false
+      advertise-addresses: ['127.0.0.1']
+java:
+  auth-type: floodgate
+metrics:
+  enabled: false
+config-version: 12
+"""
+    return {"plugins/Geyser-Spigot/config.yml": geyser,
+            "plugins/Votifier/config.yml": f"host: 127.0.0.1\nport: {29200 + int(build)}\n"}
 
 
 def prepare(source, build, mode, suffix, plot_database, compact=False):
@@ -166,16 +221,19 @@ def prepare(source, build, mode, suffix, plot_database, compact=False):
         copy(source / item, item, digest)
     for jar, digest in providers(build, mode).items():
         base = SERVERS / "upgrade-034/fixture-world-loader" if jar == LOADER else source / "plugins"
+        if jar == STOCK_PLOTS:
+            from mix_inputs import SOURCES
+            base = SOURCES[build] / "plugins"
         copy(base / jar, "plugins/" + jar, digest)
     copy(ROOT / "build/libs" / ARTIFACT, "plugins/" + ARTIFACT)
     for file in ("eula.txt", "plugins/PlotMarkers/config.yml", "plugins/PlotMarkers/marker_tower_red.png",
                  "plugins/PlotSquared/config/worlds.yml", "plugins/PlotSquared/config/updater.properties",
                  "plugins/BlueMap/maps/builders.conf", "config/paper-world-defaults.yml"):
         copy(SEED / file, file)
-    if mode not in ("no-multiverse", "gameplay"):
+    if mode not in ("no-multiverse", *CLIENT_MODES):
         for file in ("config.yml", "worlds.yml"):
             copy(SEED / "plugins/Multiverse-Core" / file, "plugins/Multiverse-Core/" + file)
-    if mode == "gameplay":
+    if mode in CLIENT_MODES:
         # PlotSquared backs up merged cells concurrently. On a fresh world two
         # workers can race to create the common parent on the first deletion.
         (work / "plugins/PlotSquared/backups/builders").mkdir(parents=True)
@@ -193,7 +251,25 @@ def prepare(source, build, mode, suffix, plot_database, compact=False):
         else:
             subprocess.run(["/bin/cp", "-cR", str(SEED / "spawn"), str(work / "spawn")], check=True)
 
+    if mode in ("compat", *MIX_MODES):
+        from mix_inputs import SOURCES, install_mix, mix_jars
+        if mode in MIX_MODES:
+            install_mix(work, build)
+            configure_bridge(work, build, write)
+        else:
+            extras = mix_jars(build)
+            for name in ECONOMY:
+                copy(SOURCES[build] / "plugins" / name, "plugins/" + name, extras[name])
+        write("plugins/CMILib/config.yml", "LanguageDownload: false\nAutoUpdate: false\n")
+        write("plugins/CMI/config.yml", "LanguageDownload: false\nEconomy:\n  Enabled: true\n"
+              "  Global:\n    StartingAmount: 100.0\n")
+        worlds = "plugins/PlotSquared/config/worlds.yml"
+        prices = (work / worlds).read_text().replace("claim: 5000", "claim: 0").replace("merge: 1000", "merge: 0")
+        write(worlds, prices)
+
     port = 28800 + BUILDS.index(build) * 20 + MODES.index(mode) * 4
+    if mode in MIX_MODES:
+        port = 28900 + BUILDS.index(build) * 20
     write("server.properties", f"""server-ip=127.0.0.1
 server-port={port}
 query.port={port + 1}
@@ -202,7 +278,7 @@ enable-rcon=false
 enable-query=false
 management-server-enabled=false
 online-mode=false
-white-list={"false" if mode == "gameplay" else "true"}
+white-list={"false" if mode in CLIENT_MODES else "true"}
 network-compression-threshold=-1
 enforce-secure-profile=false
 level-name=spawn
@@ -217,12 +293,12 @@ difficulty=peaceful
 """)
     write("config/paper-global.yml", "_version: 32\nupdate-checker:\n  enabled: false\nspark:\n  enabled: false\n")
     write("plugins/bStats/config.yml", "enabled: false\n")
-    write("plugins/PlotSquared/config/settings.yml", """uuid:
+    write("plugins/PlotSquared/config/settings.yml", f"""uuid:
   background-caching-enabled: false
   impromptu-service-mojang-api: false
   service-paper: false
 enabled-components:
-  economy: false
+  economy: {"true" if mode in ("compat", *MIX_MODES) else "false"}
   update-notifications: false
 """)
     write("plugins/BlueMap/core.conf", 'accept-download: true\ndata: "bluemap"\nmetrics: false\nrender-thread-count: 1\n')

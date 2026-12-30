@@ -58,6 +58,27 @@ public class MarkerTest
     }
 
     @Test
+    public void renameUpdatesBothLayersOnEveryMapWithoutChangingThePlotId()
+    {
+        var old = cell(7, 2);
+        update(old, old);
+        var renamed = new Owner(FIRST.uuid(), ".NewName", FIRST.first(), FIRST.last());
+        var current = new MarkerData(old.plot(), old.centerX(), old.y(), old.centerZ(), renamed);
+        update(current, current);
+        counts(1, 1);
+        for (var layers : List.of(map, second))
+        {
+            var pin = (POIMarker) layers.pois().get(old.plot().id());
+            var outline = (ShapeMarker) layers.shapes().getMarkers().values().iterator().next();
+            assertEquals(renamed.label(), pin.getLabel());
+            assertEquals(renamed.label(), outline.getLabel());
+            assertEquals(current.detail(), pin.getDetail());
+            assertEquals(current.detail(), outline.getDetail());
+            assertFalse(current.detail().contains(FIRST.uuid().toString()));
+        }
+    }
+
+    @Test
     public void rapidClaimsCoalesceAndUncommittedClaimLeavesNoGhost()
     {
         var a = cell(1, 1);

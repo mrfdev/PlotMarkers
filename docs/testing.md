@@ -90,7 +90,7 @@ migration, bad settings, icon failures, grouping, holes, marker identity,
 ownership and reconciliation. Results are in `build/test-results/test/`
 and `build/reports/tests/test/`.
 
-Only use `build/libs/1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar` at runtime.
+Only use `build/libs/1MB-PlotMarkers-v2.1.2-045-j25-26.4.1.jar` at runtime.
 The thin variant omits the relocated BMUtils and bStats libraries.
 Use `./gradlew --no-daemon --offline docsCheck verifyReleaseDependencies`
 for documentation and dependency checks without compiling. The full build
@@ -104,8 +104,8 @@ and check the supplied checksum file without regenerating it.
 
 ```sh
 cd build/libs
-shasum -a 256 -c 1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar.sha256
-unzip -p 1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
+shasum -a 256 -c 1MB-PlotMarkers-v2.1.2-045-j25-26.4.1.jar.sha256
+unzip -p 1MB-PlotMarkers-v2.1.2-045-j25-26.4.1.jar plugin.yml plotmarkers-release.properties META-INF/MANIFEST.MF
 ```
 
 ## Isolated populated fixture
@@ -138,11 +138,11 @@ popups from older builds, compare geometry and styles separately from the
 new owner and date checks.
 For fresh retries use `--suffix` when preparing and pass the new directory as
 the first smoke-test argument. Each fixture has a unique name under
-`servers/Paper-26.4.1-beta-044-<build>-<mode>`. The populated 90/91 port ranges
+`servers/Paper-26.4.1-beta-045-<build>-<mode>`. The populated 90/91 port ranges
 are 28800–28803 and 28820–28823 for game, disabled query, disabled RCON and
 BlueMap, respectively. Add 4 for the local world loader without Multiverse,
-8 for synthetic gameplay, or 12 for map plugin coexistence. The launcher
-checks all four ports, provider and server hashes, the plugin allowlist and
+8 for synthetic gameplay, 12 for map plugin coexistence or 16 for the purchase
+and rename test. The launcher checks the ports, provider and server hashes, the plugin allowlist and
 loopback bindings before startup.
 The macOS sandbox only allows loopback listeners and denies all new outbound
 connections from the server. A refused self-connection is required before
@@ -174,11 +174,11 @@ Run `python3 -B scripts/verify-markers.py --full` after both builds have stopped
 It compares saved snapshots against local PlotSquared storage, checks holes
 and ownership, and checks the private merged snapshot from the browser runs.
 Keep the fixture databases, provider JARs and snapshots in place for this step.
-Keep evidence under ignored `servers/verification-044/`. For a manual console
+Keep evidence under ignored `servers/verification-045/`. For a manual console
 use `./scripts/start-test-server.sh` on a prepared #91 fixture only, or pass
 a verified fixture path. Exit with `stop`.
 
-See the [current release evidence](releases/2.1.1-build-044-paper-26.4.1-beta.md)
+See the [current release evidence](releases/2.1.2-build-045-paper-26.4.1-beta.md)
 and [previous 26.4 record](releases/2.0.4-build-036-paper-26.4-alpha.md).
 
 ## Coexistence and synthetic gameplay
@@ -196,8 +196,8 @@ python3 -B scripts/smoke-test.py --paper-build 91 --coexistence --counts 372 119
 The gameplay mode uses the retained local world loader to generate new terrain
 and an empty plot database. It pre-creates the shared PlotSquared backup
 directory for builders so parallel backups on the first merged deletion
-can create their own subdirectories safely. Only this fixture disables the whitelist and allows
-two synthetic clients. The launcher limits networking to loopback. Keep the
+can create their own subdirectories safely. Only the gameplay and compatibility fixtures disable the
+whitelist and allow the two synthetic clients. The launcher limits networking to loopback. Keep the
 default populated fixture separate from the gameplay test. The browser check
 uses installed Node, Playwright and Chrome with a fresh profile. When needed
 set `NODE_PATH` to the installed modules directory. Omit `--browser` only when
@@ -230,10 +230,69 @@ full two-player scenario deletes from the base on both Paper builds.
 The two-player run also enables one private pin on a real merge, sets,
 renames and removes a PlotSquared alias, reloads BlueMap, and restores normal
 per-cell pins before unlink and transfer.
-The gameplay client supports only
-these two fixed loopback ports and the 26.4.1 test protocol. It does not need
-player credentials. Check the [release record](releases/2.1.1-build-044-paper-26.4.1-beta.md)
+The Java client accepts only the two synthetic names and four fixed gameplay
+and compatibility ports on loopback. It uses the 26.4.1 test protocol. It does not need
+player credentials. Check the [release record](releases/2.1.2-build-045-paper-26.4.1-beta.md)
 for executed coverage and limitations.
+
+## Accounts, purchases and plugin mix
+
+Run `python3 -B scripts/test_compat.py` for offline regression checks covering
+client restrictions, protocol parsing and invalid purchase evidence.
+Run the standard gameplay scenarios first. The compatibility harness reads only
+the two synthetic server UUIDs from each matching gameplay fixture. It refuses to
+seed an existing world. Use disposable fixtures, keep 25 GiB free and run one
+mix at a time. Never use a production plugin directory or credentials.
+
+The additional inputs are private. Set `PLOTMARKERS_MIX_PROJECTS` to the absolute
+local parent of the test projects if they are outside the default projects
+directory. `scripts/mix_inputs.py` pins the two 1MB-Library lab manifests,
+the rollback and target plugin inventories, their module manifests, the #90
+BentoBox fallback and the JobsMilestones 26.4.1 Gradle cache. It copies only
+approved binaries and Maven descriptors. It recreates AxAPI dependency metadata
+and rejects altered or extra nested JARs in the checked caches. Keep these
+artifacts and the generated provider keys, databases and logs under ignored
+`servers/`. Use the same `PAPER90` and `PAPER91` inputs as for coexistence.
+
+```sh
+for build in 90 91; do
+    input="$PAPER90"
+    if [ "$build" = 91 ]; then input="$PAPER91"; fi
+    python3 -B scripts/fixture.py "$input" --paper-build "$build" --mode compat
+    python3 -B scripts/compat-test.py --paper-build "$build"
+    python3 -B scripts/fixture.py "$input" --paper-build "$build" --mode mix --compact
+    python3 -B scripts/mix-test.py --paper-build "$build"
+done
+# Separate compatibility run with the #91 lab's original PlotSquared 7.7.0.
+python3 -B scripts/fixture.py "$PAPER91" --paper-build 91 --mode mix-stock --compact
+python3 -B scripts/mix-test.py --paper-build 91 --mode mix-stock
+```
+
+For retries pass the same fresh `--suffix` to preparation and its harness. The
+mix ports are 28900–28903 and 28920–28923. Reserve 28990/28991 for Geyser,
+29090/29091 for the probe, 29190/29191 for WebRTC and 29290/29291 for
+NuVotifier. These are local ports. The same sandbox and offline hosts file
+apply to all modes. Keep DiscordSRV absent.
+
+- The compatibility test puts an old name in local caches for one real fixture
+  UUID and creates a separate prefixed owner. It observes Paper's rename
+  message and checks both map layers before any refresh. Two synthetic
+  operators then exercise PlotSquared, Vault and CMI. After the failed sale,
+  funded sale and retry, check both balances, the price flag and ownership
+  by UUID after shutdown and again after restart.
+- The mix test verifies provider counts, refreshes the map, checks pins and
+  outlines against storage, hides all owner fields, then restores the public
+  response. Read the resulting `summary.json` in the private verification
+  folder for disabled providers, known diagnostics and the Bedrock result.
+  An unexpected error fails the run.
+- `BedrockCheck.java` is a standalone test, compiled with the validated Oracle
+  25 compiler and run on Oracle 27. It checks a synthetic ID with the installed
+  Floodgate API and exchanges network-settings bytes with Geyser's bundled
+  Bedrock codec. The separate loopback UDP probe stops before login. If
+  Geyser cannot initialize offline, the report marks discovery blocked.
+  Neither check proves an authenticated player joined. Keep the network guard
+  in place and use the [manual player checks](#manual-player-verification)
+  in an authorized test environment for that step.
 
 ## Finding plots and refreshing
 
@@ -352,7 +411,10 @@ Bedrock player. Use known local UUID records, including a renamed account.
    colors, heights, and merged outlines. Reload BlueMap during marker generation
    and stop the server during queued updates; check clean shutdown and restart.
 
-PlotMarkers has no inventories, custom items/PDC, economy transactions, command
-rewards, or LuckPerms integration. Those feature-specific checks do not apply.
-UUID access remains based on `Player#getUniqueId()` and PlotSquared plot owners;
-no username-to-UUID network lookup or LuckPerms command is added.
+PlotSquared and the economy provider handle payment. PlotMarkers observes the
+purchase event and publishes the resulting owner. For an authenticated Bedrock
+check, compare the buyer's actual server UUID against PlotSquared and both
+balances before and after restart. Check `mine`, both map layers, an
+unaffordable offer and a repeated purchase attempt. Keep the prefix intact.
+PlotMarkers uses `Player#getUniqueId()` and PlotSquared plot owners. It needs
+no online identity lookup or LuckPerms command.

@@ -1,5 +1,10 @@
 # PlotMarkers changelog
 
+## 2.1.2 build 045 · Local candidate
+
+- Update plot pins and outlines on join when an account has changed its name. Ownership still follows the server UUID.
+- Add [local compatibility checks](docs/releases/2.1.2-build-045-paper-26.4.1-beta.md) for renamed owners, Floodgate identities, plot purchases and plugin coexistence.
+
 ## 2.1.1 build 044 · Local candidate
 
 - Reduced redraw costs for single plots, filled rectangles and large merges. Plot IDs, privacy controls and map settings are unchanged.

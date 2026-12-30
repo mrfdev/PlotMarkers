@@ -1,6 +1,6 @@
 ## Maintained release and test servers
 
-- Current release: 2.1.1 build 044, Paper 26.4.1 build 91 BETA,
+- Current release: 2.1.2 build 045, Paper 26.4.1 build 91 BETA,
   `io.papermc.paper:paper-api:26.4.1.build.91-beta`. Exercise the same
   standalone PlotMarkers JAR on #90 (compatibility) and #91 (target).
   Never bundle it with BlueMapAddons or 1MB-Library.
@@ -15,7 +15,7 @@
 - Use `./scripts/rebuild.sh` with strict SHA-256 verification. Local attempt
   records under `servers/build-attempts/` survive clean. The local guard
   complements the broader search above. Follow [testing](docs/testing.md)
-  and the [upgrade record](docs/releases/2.1.1-build-044-paper-26.4.1-beta.md).
+  and the [upgrade record](docs/releases/2.1.2-build-045-paper-26.4.1-beta.md).
 - Prepare fresh macOS fixtures with `python3 -B scripts/fixture.py`.
   Only use `./scripts/start-test-server.sh` or the harnesses against
   disposable copies under ignored `servers/`. Check ports before startup.
@@ -54,6 +54,9 @@
   Run `python3 -B scripts/smoke-test.py --paper-build N --failure-paths` against each
   prepared disposable fixture (N is 90 or 91) to cover Paper integration.
   For local performance comparisons follow [the scale workflow](docs/scale.md).
+  For the two-player purchase and rename tests, finish the clean gameplay run
+  first. Follow [the compatibility workflow](docs/testing.md#accounts-purchases-and-plugin-mix)
+  for both builds. Keep offline codec results separate from authenticated login.
   On each alternate-loader fixture run `--without-multiverse --runs 1 --map-options --display-browser`
   and verify saved markers on both builds with `python3 -B scripts/verify-markers.py --full`.
   The smoke harness's `--java-home` override must

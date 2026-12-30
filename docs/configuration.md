@@ -113,6 +113,8 @@ For crowded maps, try `markers-max-distance: 800` and `outlines-max-distance: 15
 
 **Hidden layers still send marker data to browsers.** To remove information from BlueMap's marker response, use the four `show-*` settings independently. For a plot-ID-only map, set all four to `false`, as in the example. Disabled layers are omitted. UUIDs are used internally for ownership and never displayed. Other plugins can publish their own information.
 
+When an owner joins with a new name, PlotMarkers queues that server UUID's plots for an update on the next tick. BlueMap can cache the old response briefly. A prefixed name such as `.Builder` stays distinct from `Builder`. A linked account that changes its server UUID needs separate ownership verification in PlotSquared.
+
 Aliases supplement plot IDs. PlotMarkers escapes HTML, filters control and formatting characters, limits aliases to 64 Unicode code points and suppresses UUID-like values. It checks up to 32 alias-enabled cells every 10 ticks. Renames and removals can take a full pass plus BlueMap's cache delay to appear. A merged pin uses the base cell's alias.
 
 Run `/plotmarkers check` and `/plotmarkers reload` and verify the result in a fresh browser session. A rejected reload preserves the previous settings, including previously visible information. During startup a mistyped boolean value for a privacy setting falls back to `false`. A missing key uses its documented default. Changes cannot recall data already fetched by visitors.
