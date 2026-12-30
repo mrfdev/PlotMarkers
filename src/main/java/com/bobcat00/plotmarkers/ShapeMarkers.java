@@ -51,10 +51,8 @@ final class ShapeMarkers
         String detail = mixed ? "Multiple owners<br>Merged plots: " + group.size()
                 + (settings.markers().enabled() ? "<br>Select a plot pin for details." : "")
                 : base.detail(settings.privacy(), settings.onePinPerMerge() ? group.size() : 1);
-        Vector2i[] coordinates = group.stream().map(MarkerData::plot).map(plot -> new Vector2i(plot.x() - 1, plot.z() - 1))
-                .toArray(Vector2i[]::new);
         List<ShapeMarker> shapes = new ArrayList<>();
-        for (Cheese part : Cheese.createPlatterFromCells(Vector2d.from(grid.width(), grid.depth()), coordinates))
+        for (Cheese part : outlines(group, grid))
         {
             ShapeMarker shape = ShapeMarker.builder()
                     .shape(grid.position(part.getShape()), (float) base.y())
@@ -71,5 +69,32 @@ final class ShapeMarkers
             shapes.add(shape);
         }
         return shapes;
+    }
+
+    private static Collection<Cheese> outlines(Collection<MarkerData> group, Grid grid)
+    {
+        // The reciprocal traversal visits each owned plot once. Only a filled rectangle
+        // has as many distinct cells as its bounding box, including a single plot.
+        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (MarkerData cell : group)
+        {
+            minX = Math.min(minX, cell.plot().x());
+            maxX = Math.max(maxX, cell.plot().x());
+            minZ = Math.min(minZ, cell.plot().z());
+            maxZ = Math.max(maxZ, cell.plot().z());
+        }
+        long width = (long) maxX - minX + 1, depth = (long) maxZ - minZ + 1;
+        if (width > 0 && width <= group.size() && width * depth == group.size())
+        {
+            double west = (minX - 1.0) * grid.width(), east = maxX * grid.width();
+            double north = (minZ - 1.0) * grid.depth(), south = maxZ * grid.depth();
+            // Keep BMUtils' first vertex and winding so existing marker JSON stays stable.
+            return List.of(new Cheese(new Shape(Vector2d.from(east, north), Vector2d.from(east, south),
+                    Vector2d.from(west, south), Vector2d.from(west, north))));
+        }
+        Vector2i[] coordinates = group.stream().map(MarkerData::plot).map(plot -> new Vector2i(plot.x() - 1, plot.z() - 1))
+                .toArray(Vector2i[]::new);
+        return Cheese.createPlatterFromCells(Vector2d.from(grid.width(), grid.depth()), coordinates);
     }
 }

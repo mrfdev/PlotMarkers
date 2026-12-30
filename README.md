@@ -23,20 +23,21 @@ For a quieter map, try [one pin per merged property](docs/configuration.md#marke
 
 ## Compatibility
 
-- Release: `2.1.0` build `043`
+- Release: `2.1.1` build `044`
 - Paper 26.4.1 build 91 BETA with `io.papermc.paper:paper-api:26.4.1.build.91-beta`
 - Compatibility runtime on Paper 26.4.1 build 90 BETA
 - Installed Oracle JDK 25 for Gradle and Java 25 bytecode, Oracle JDK 27 for tests and Paper
 - Required BlueMap 5.31 and patched PlotSquared 7.6.1 Premium PR4993 with EngineHub WorldEdit
 - Optional Multiverse-Core 5.9.0 for world loading
 
-See [runtime pins and verification](docs/releases/2.1.0-build-043-paper-26.4.1-beta.md),
+See [runtime pins and verification](docs/releases/2.1.1-build-044-paper-26.4.1-beta.md),
 [26.4 history](docs/releases/2.0.4-build-036-paper-26.4-alpha.md) and
 [26.3 history](docs/releases/2.0.4-build-035-paper-26.3-stable.md).
 
 ## Documentation
 
 - [First install](docs/installation.md#first-install)
+- [Scale benchmarks and synthetic fixtures](docs/scale.md)
 - [Roadmap](TODO.md)
 - [Changelog](CHANGELOG.md)
 - [Player guide](docs/player-guide.md)
@@ -78,7 +79,7 @@ override restrictions.
 The shaded plugin jar is written to:
 
 ```text
-build/libs/1MB-PlotMarkers-v2.1.0-043-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar
 ```
 
 Release version, build number, Java target, Paper target, API build, channel,

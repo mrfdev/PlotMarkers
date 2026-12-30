@@ -1,5 +1,10 @@
 # PlotMarkers changelog
 
+## 2.1.1 build 044 · Local candidate
+
+- Reduced redraw costs for single plots, filled rectangles and large merges. Plot IDs, privacy controls and map settings are unchanged.
+- Added [repeatable local scale checks](docs/releases/2.1.1-build-044-paper-26.4.1-beta.md) for merged plots, refreshes, cache lookups and deletion.
+
 ## 2.1.0 build 043 · 2026-12-30
 
 [Local build record](docs/releases/2.1.0-build-043-paper-26.4.1-beta.md) · [Player and admin commands](docs/commands.md)

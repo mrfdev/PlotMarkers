@@ -27,14 +27,14 @@ def query(path, sql, params=()):
         return db.execute(sql, params).fetchall()
 
 
-def records(folder):
+def records(folder, *, sizes=(361, 372)):
     plots = folder / "plugins/PlotSquared"
     rows = query(plots / "storage.db", """
         SELECT p.plot_id_x, p.plot_id_z, p.owner, coalesce(s.merged, 0)
         FROM plot p LEFT JOIN plot_settings s ON s.plot_plot_id = p.id WHERE p.world = ?
         """, ("builders",))
     cells = {(x, z): (UUID(owner), flags) for x, z, owner, flags in rows}
-    assert len(cells) == len(rows) and len(rows) in (361, 372)
+    assert len(cells) == len(rows) and len(rows) in sizes
     paper = {UUID(user["uuid"]): user["name"] for user in json.loads((folder / "usercache.json").read_text())}
     cache = query(plots / "user_cache.db", "SELECT uuid, username FROM usercache")
     names, identities = defaultdict(set), defaultdict(set)
@@ -120,8 +120,8 @@ def audit(data, cells, paper, fallback):
             assert "01/01/70" not in pin["detail"]
         else:
             assert popup[1] == detail, "Missing dates must be omitted"
-    assert tuple(names[k] for k in ("Paper", "cached", "unknown")) == (
-        (74, 285, 2) if len(cells) == 361 else (75, 291, 6))
+    counts = {361: (74, 285, 2), 372: (75, 291, 6), 4096: (1792, 2302, 2)}
+    assert tuple(names[k] for k in ("Paper", "cached", "unknown")) == counts[len(cells)]
 
     holes = segments = mixed = 0
     remaining = set(shapes)
