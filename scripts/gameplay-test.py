@@ -50,11 +50,14 @@ class Session:
     def log(self):
         return self.path.read_text(errors="replace")
 
+    def has_error(self, text):
+        return ERROR.search(text)
+
     def wait(self, check, description, timeout=75):
         until = time.monotonic() + timeout
         while time.monotonic() < until:
             assert self.process.poll() is None, "Premature Paper exit"
-            assert not ERROR.search(self.log()), f"Server error, see {self.path}"
+            assert not self.has_error(self.log()), f"Server error, see {self.path}"
             if value := check():
                 print("PASS", description, flush=True)
                 self.checks.append(description)
@@ -69,13 +72,13 @@ class Session:
         if expected:
             self.wait(lambda: expected in self.log()[offset:], value.split()[0] + " acknowledged")
 
-    def await_release(self):
+    def await_release(self, mode="gameplay"):
         # macOS retains the server end of a kicked player's TCP connection in TIME_WAIT.
         # Require a normal bind on all four ports again before the restart.
         deadline = time.monotonic() + 140
         while True:
             try:
-                verify(self.work, self.build, "gameplay")
+                verify(self.work, self.build, mode)
                 return
             except OSError as error:
                 if error.errno != errno.EADDRINUSE or time.monotonic() >= deadline:
@@ -115,7 +118,7 @@ class Session:
                         self.process.wait(timeout=20)
                         raise AssertionError("Fixture did not stop cleanly")
         text = self.log()
-        assert self.process.returncode == 0 and not ERROR.search(text)
+        assert self.process.returncode == 0 and not self.has_error(text)
         assert text.count("[PlotMarkers] Enabling PlotMarkers") == 1
         assert text.count("[PlotMarkers] Disabling PlotMarkers") == 1
         for world in ("overworld", "the_nether", "the_end", "builders"):
@@ -152,7 +155,9 @@ class Session:
                   "claim teleport completed")
 
     def move(self, player, x):
-        self.command(f"execute in minecraft:builders run tp {player.name} {x} 63 50", "Teleported " + player.name)
+        # CMI also registers /tp in the purchase fixture.
+        self.command(f"execute in minecraft:builders run minecraft:teleport {player.name} {x} 63 50",
+                     "Teleported " + player.name)
         # Minecraft centers integer teleport coordinates on the target block.
         self.wait(lambda: int(player.position[0]) == x and int(player.position[2]) == 50,
                   "teleport into plot world")

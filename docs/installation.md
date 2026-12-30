@@ -10,8 +10,9 @@
 - Use BlueMap 5.31, PlotSquared 7.6.1 Premium with the reviewed PR4993 patch,
   and EngineHub WorldEdit 7.4.7 snapshot 7756 on #90 or 7762 on #91.
   The compile APIs are BlueMap 2.8.4, PlotSquared Core 7.6.1 and WorldEdit Core 7.4.6.
-  Keep the approved provider combination for new terrain. Stock PlotSquared
-  and FAWE were outside this release's matrix.
+  Keep the approved provider combination for new terrain. See the
+  [compatibility record](releases/2.1.2-build-045-paper-26.4.1-beta.md)
+  for the separate PlotSquared 7.7.0 test on existing terrain. FAWE was outside this matrix.
 - Multiverse-Core 5.9.0 is optional. The plot world must be loaded.
   Keep any bundled PlotMarkers module in another plugin disabled.
 
@@ -42,7 +43,7 @@ validated on each invocation. Rechecking an existing JAR does not require
 a build. Use only this shaded artifact.
 
 ```text
-build/libs/1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.1.2-045-j25-26.4.1.jar
 ```
 
 ## Deployment target

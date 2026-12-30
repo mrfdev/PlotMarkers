@@ -38,6 +38,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -572,12 +573,23 @@ public final class Listeners implements Listener
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerJoin(PlayerJoinEvent event)
+    {
+        // Paper may have replaced a cached name. Read the joined account on the next tick.
+        scheduleOwnerRefresh(event.getPlayer().getUniqueId(), 1L);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event)
     {
-        UUID uuid = event.getPlayer().getUniqueId();
+        scheduleOwnerRefresh(event.getPlayer().getUniqueId(), 4L);
+    }
+
+    private void scheduleOwnerRefresh(UUID uuid, long delayTicks)
+    {
         scheduler.runTaskLater(plugin, () -> {
             if (active != null) active.refreshOwner(uuid);
             if (staged != null) staged.refreshOwner(uuid);
-        }, 4L);
+        }, delayTicks);
     }
 }

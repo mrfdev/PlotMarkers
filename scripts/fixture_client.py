@@ -1,4 +1,4 @@
-"""Small protocol 779 client for the two local, uncompressed offline gameplay fixtures."""
+"""Small protocol 779 client for the local, uncompressed offline gameplay and purchase fixtures."""
 
 import io
 import socket
@@ -34,7 +34,7 @@ def string(value):
 
 class Player:
     def __init__(self, port, name):
-        if port not in (28808, 28828) or name not in ("MarkerTester", "MarkerGuest"):
+        if port not in (28808, 28828, 28816, 28836) or name not in ("MarkerTester", "MarkerGuest"):
             raise ValueError("Only isolated synthetic players and gameplay fixture ports are allowed")
         self.name = name
         self.socket = socket.create_connection(("127.0.0.1", port), timeout=45)

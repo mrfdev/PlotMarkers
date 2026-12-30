@@ -46,6 +46,8 @@ CREATE TABLE plot_flags (id INTEGER PRIMARY KEY AUTOINCREMENT, plot_id INT NOT N
 """
 
 # Allocate independent synthetic UUIDs by slot. No names are used as identity inputs.
+# Independent Floodgate-shaped test identity for compat and mix. Never a login or permission target.
+PREFIXED = "00000000-0000-0000-0009-0123456789ab"
 PAPER, CACHED, UNKNOWN = 0, 64, 256
 SIZES = {"smoke": (361, 114), "coexistence": (372, 119), "scale": (4096, 3019)}
 

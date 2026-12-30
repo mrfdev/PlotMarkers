@@ -13,7 +13,7 @@ This repository owns the standalone plugin. It requires no 1MB-Library or BlueMa
 - Adds a shape marker for each base plot, including merged plot outlines.
 - Lets each world choose layer titles, initial visibility, camera distance ranges and which layers to publish.
 - Controls owner names, first-played dates and last-seen dates independently. PlotSquared aliases are optional and escaped.
-- Uses trusted local records for owner names. Unknown owners display without a raw UUID.
+- Refreshes an owner's plots on join using the server UUID. Names come from local records and raw UUIDs stay private.
 - Updates markers when plots are claimed, deleted, merged, unlinked, or transferred.
 - Supports per-world marker height, colors, opacity, line width, BlueMap map ID override, and custom POI icons.
 - Reports marker readiness, counts and pending work in `/plotmarkers status`.
@@ -23,14 +23,14 @@ For a quieter map, try [one pin per merged property](docs/configuration.md#marke
 
 ## Compatibility
 
-- Release: `2.1.1` build `044`
+- Release: `2.1.2` build `045`
 - Paper 26.4.1 build 91 BETA with `io.papermc.paper:paper-api:26.4.1.build.91-beta`
 - Compatibility runtime on Paper 26.4.1 build 90 BETA
 - Installed Oracle JDK 25 for Gradle and Java 25 bytecode, Oracle JDK 27 for tests and Paper
 - Required BlueMap 5.31 and patched PlotSquared 7.6.1 Premium PR4993 with EngineHub WorldEdit
 - Optional Multiverse-Core 5.9.0 for world loading
 
-See [runtime pins and verification](docs/releases/2.1.1-build-044-paper-26.4.1-beta.md),
+See [runtime pins and verification](docs/releases/2.1.2-build-045-paper-26.4.1-beta.md),
 [26.4 history](docs/releases/2.0.4-build-036-paper-26.4-alpha.md) and
 [26.3 history](docs/releases/2.0.4-build-035-paper-26.3-stable.md).
 
@@ -38,6 +38,7 @@ See [runtime pins and verification](docs/releases/2.1.1-build-044-paper-26.4.1-b
 
 - [First install](docs/installation.md#first-install)
 - [Scale benchmarks and synthetic fixtures](docs/scale.md)
+- [Account, purchase and plugin mix tests](docs/testing.md#accounts-purchases-and-plugin-mix)
 - [Roadmap](TODO.md)
 - [Changelog](CHANGELOG.md)
 - [Player guide](docs/player-guide.md)
@@ -79,7 +80,7 @@ override restrictions.
 The shaded plugin jar is written to:
 
 ```text
-build/libs/1MB-PlotMarkers-v2.1.1-044-j25-26.4.1.jar
+build/libs/1MB-PlotMarkers-v2.1.2-045-j25-26.4.1.jar
 ```
 
 Release version, build number, Java target, Paper target, API build, channel,

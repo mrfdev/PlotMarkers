@@ -82,6 +82,26 @@ public class OwnerNamesTest
     }
 
     @Test
+    public void renamedAccountsKeepDistinctIdentitiesWhenNamesAreReused() throws Exception
+    {
+        var names = cache(JAVA.toString(), "Original", BEDROCK.toString(), ".Original");
+        assertEquals("NewName", names.resolve(JAVA, "NewName"));
+        assertEquals(".NewName", names.resolve(BEDROCK, ".NewName"));
+        assertEquals(".Original", names.resolve(BEDROCK, null));
+        assertNull(names.resolve(UUID.randomUUID(), null));
+    }
+
+    @Test
+    public void prefixedNamesAreNeverTruncatedOrNormalizedToAJavaAccount() throws Exception
+    {
+        var names = cache(JAVA.toString(), "Abcdefghijk12345", BEDROCK.toString(), ".Abcdefghijk12345");
+        assertEquals(".Abcdefghijk12345", names.resolve(BEDROCK, null));
+        assertEquals("Abcdefghijk12345", names.resolve(JAVA, null));
+        for (String invalid : new String[]{".", "..Alex", ".Abcdefghijk123456", ".Alex ", ".<b>Alex"})
+            assertNull(cache(BEDROCK.toString(), invalid).resolve(BEDROCK, invalid));
+    }
+
+    @Test
     public void absentCacheDoesNotCreateFilesOrBlockPaperNames()
     {
         var folder = temporary.getRoot().toPath();

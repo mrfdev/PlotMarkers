@@ -22,5 +22,15 @@
 ## 2.1.x · Scale and compatibility
 
 - [x] Benchmark thousands of cells, large merges, deletion scans, cold caches, reloads and concurrent changes. Record tick latency, queue size, memory use and time to readiness. See [measurements](docs/releases/2.1.1-build-044-paper-26.4.1-beta.md) and [rerun instructions](docs/scale.md).
-- [ ] Extend the isolated matrix to real Floodgate/Bedrock clients, renamed accounts, economy-backed purchases and the complete server plugin mix.
+
+## 2.1.2 · Account and plugin compatibility
+
+- [x] Refresh returning owners by server UUID. Test renames, prefixed names and privacy on pins and outlines before and after restart.
+- [x] Exercise unaffordable, successful and repeated PlotSquared purchases on both Paper builds. Check Vault/CMI balances, owner UUID and sale state.
+- [x] Run both isolated plugin inventories, including Floodgate, and verify Geyser's bundled Bedrock codec. See [build 045 evidence](docs/releases/2.1.2-build-045-paper-26.4.1-beta.md).
+- [ ] Verify a signed-in Bedrock player through Geyser and Floodgate on both builds in an authorized test environment. Check an actual account rename, linked UUIDs, purchase, privacy and reconnect.
+- [ ] Recheck integrations that need external services, including HeadDatabase. Keep DiscordSRV inactive in local fixtures.
+
+## Later Paper updates
+
 - [ ] Test unpublished world changes, config migrations, rollback and performance on each supported Paper update.
